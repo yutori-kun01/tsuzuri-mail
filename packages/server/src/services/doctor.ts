@@ -60,6 +60,23 @@ export async function runDoctor(ctx: AppContext, opts: DoctorOptions = {}): Prom
     out.push(/^https:\/\//.test(ctx.linkBaseUrl) ? ok("本文のリンクの URL", ctx.linkBaseUrl) : fail("本文のリンクの URL", `https で始まっていない：${ctx.linkBaseUrl}`));
   }
 
+  // ---- DB：Supabase のデータ API から表に触れないこと ----
+  const exposed = await ctx.db.query<{ table_name: string }>(
+    `SELECT DISTINCT table_name FROM information_schema.role_table_grants
+      WHERE table_schema = current_schema() AND grantee IN ('anon', 'authenticated') ORDER BY table_name`,
+  );
+  out.push(
+    exposed.length
+      ? fail("DB の公開設定", `データ API のロール（anon / authenticated）が触れる表がある：${exposed.map((r) => r.table_name).join(", ")}（pnpm tsuzuri migrate で直る。直らなければ Supabase の設定でデータ API を止める）`)
+      : ok("DB の公開設定", "データ API のロールは表に触れない"),
+  );
+  const noRls = await ctx.db.query<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND NOT rowsecurity ORDER BY tablename");
+  out.push(
+    noRls.length
+      ? warn("DB の行単位のセキュリティ", `RLS が無効の表：${noRls.map((r) => r.tablename).join(", ")}（新しい表を作るマイグレーションに ENABLE ROW LEVEL SECURITY を書く）`)
+      : ok("DB の行単位のセキュリティ", "すべての表で RLS が有効（ポリシーなし＝表の持ち主以外は見えない）"),
+  );
+
   // ---- 販売（商品があるときだけ） ----
   const [sale] = await ctx.db.query<{ n: number }>("SELECT count(*)::int AS n FROM products WHERE status = 'active'");
   if ((sale?.n ?? 0) > 0) {

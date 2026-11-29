@@ -46,12 +46,15 @@ export interface Env {
   BACKUPS?: R2BucketLike;
   SIGNUP_LIMITER?: RateLimitBinding;
   LOGIN_LIMITER?: RateLimitBinding;
+  API_LIMITER?: RateLimitBinding;
   ALL_LIMITER?: RateLimitBinding;
 
   // ---- vars ----
   /** 読者向けのアプリの URL（フォームの送信先・配信停止のヘッダー・Webhook）。管理画面の Worker でも読者向けの Worker の URL を入れる */
   PUBLIC_BASE_URL?: string;
   LINK_BASE_URL?: string;
+  /** "true" で、確認・配信停止・配信設定のリンクを /u/#<token> の形にする（段階 2。LINK_BASE_URL に静的なページを置いたとき） */
+  LINK_TOKEN_IN_FRAGMENT?: string;
   /** 管理画面の Worker の URL（パスキーが結びつくホスト）。管理画面を別の Worker にしたときだけ */
   ADMIN_BASE_URL?: string;
   /** "public,admin"（既定）・"public"・"admin" */
@@ -159,6 +162,7 @@ async function openInvocation(env: Env, deps: WorkerDeps): Promise<Invocation> {
     publicBaseUrl,
     ...(env.LINK_BASE_URL ? { linkBaseUrl: env.LINK_BASE_URL.replace(/\/$/, "") } : {}),
     ...(env.ADMIN_BASE_URL ? { adminBaseUrl: env.ADMIN_BASE_URL.replace(/\/$/, "") } : {}),
+    ...(env.LINK_TOKEN_IN_FRAGMENT === "true" ? { linkTokenInFragment: true } : {}),
     secret,
     settings: await loadSettings(db, settingsFromEnv(env as Record<string, string | undefined>)),
     ...(env.FILES ? { storage: new R2FileStorage(env.FILES, publicBaseUrl, secret, now) } : {}),
@@ -207,7 +211,7 @@ async function sendNow(ctx: AppContext, ids: string[]): Promise<void> {
 }
 
 function limiterFor(env: Env): RateLimiter | undefined {
-  const bindings: Record<string, RateLimitBinding | undefined> = { signup: env.SIGNUP_LIMITER, login: env.LOGIN_LIMITER, all: env.ALL_LIMITER };
+  const bindings: Record<string, RateLimitBinding | undefined> = { signup: env.SIGNUP_LIMITER, login: env.LOGIN_LIMITER, api: env.API_LIMITER, all: env.ALL_LIMITER };
   if (!Object.values(bindings).some(Boolean)) return undefined;
   return async (rule, key) => {
     const b = bindings[rule.name];

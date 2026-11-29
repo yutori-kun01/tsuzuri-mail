@@ -8,7 +8,7 @@ import {
   validateTemplate,
   type PlaceholderContext,
 } from "@tsuzuri/core";
-import { linkUrl, missingLegalFields, senderInfoUrl, url, type AppContext } from "../context.js";
+import { linkUrl, missingLegalFields, readerPageUrl, senderInfoUrl, url, type AppContext } from "../context.js";
 import { formatJstDate } from "../time.js";
 import { PRODUCT_ENTITLED_SQL } from "./entitlements.js";
 import { footerBody } from "./footers.js";
@@ -206,9 +206,9 @@ export async function sendMessage(ctx: AppContext, messageId: string): Promise<S
   const s = ctx.settings;
   const unsubscribeToken = createToken("unsubscribe", m.contact_id, ctx.secret);
   // 本文のリンクは LINK_BASE_URL（あれば）、ワンクリック配信停止のヘッダーは常にアプリへ直接（POST を転送させないため）
-  const unsubscribeUrl = linkUrl(ctx, `/u/${unsubscribeToken}`);
+  const unsubscribeUrl = readerPageUrl(ctx, "u", unsubscribeToken);
   const oneClickUnsubscribeUrl = url(ctx, `/u/${unsubscribeToken}`);
-  const preferencesUrl = linkUrl(ctx, `/p/${createToken("preferences", m.contact_id, ctx.secret)}`);
+  const preferencesUrl = readerPageUrl(ctx, "p", createToken("preferences", m.contact_id, ctx.secret));
   const builtins: Record<string, string> = {
     cancel: unsubscribeUrl,
     settings: preferencesUrl,
@@ -223,7 +223,7 @@ export async function sendMessage(ctx: AppContext, messageId: string): Promise<S
   if (m.broadcast_id) {
     builtins.webview = linkUrl(ctx, `/w/${m.broadcast_id}?r=${createToken("read", m.id, ctx.secret)}`);
   }
-  if (m.kind === "optin" && m.form_id) builtins.confirm = linkUrl(ctx, `/confirm/${confirmToken(ctx, m.contact_id, m.form_id)}`);
+  if (m.kind === "optin" && m.form_id) builtins.confirm = readerPageUrl(ctx, "confirm", confirmToken(ctx, m.contact_id, m.form_id));
   if (content.product?.productId) {
     builtins.download = linkUrl(ctx, `/d/${createToken("download", `${m.contact_id}/p:${content.product.productId}/${m.id}`, ctx.secret)}`);
   } else if (content.formId) {

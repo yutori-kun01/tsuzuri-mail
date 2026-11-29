@@ -1,14 +1,13 @@
-// tsuzuri-mail の Cloudflare Workers 設定（本番の標準構成）。手順は docs/cloudflare.md。
+// tsuzuri-mail の Cloudflare Workers 設定（本番の標準構成）。手順は docs/cloudflare.md、移行は docs/migration-workers.md。
 //
-// Worker は 2 つに分ける（同じコードを SURFACES で切り替える）：
-//   tsuzuri        … 読者向けページ・決済の Webhook・毎分/毎晩の処理（Access をかけない）
-//   tsuzuri-admin  … 管理画面だけ（workers.dev 全体に Cloudflare Access をかける：wrangler deploy --env admin）
-// 1 つにまとめる場合は、下の vars の SURFACES を "public,admin" にして、env.admin を使わない
-// （そのときは Access を /admin だけにかけ、ACCESS_TEAM_DOMAIN / ACCESS_AUD で Worker 側でも確かめる）。
+// 1 つの Worker（tsuzuri）に、読者向けページ・読者向けの API・決済の Webhook・管理画面（/admin）・毎分/毎晩の処理を載せる。
+// Cloudflare Access は /admin のパスだけにかける（Worker 全体にかけると、フォームや配信停止が止まる）。
+// ACCESS_TEAM_DOMAIN と ACCESS_AUD を入れると、Worker 側でも Access の JWT を確かめる（パスの書き方の違いですり抜けられないように）。
+// 管理画面を別の Worker に分ける場合は docs/cloudflare.md の「管理画面を別の Worker にする」。
 //
-// ここに秘密値は書かない。秘密値は `wrangler secret put <名前>` で入れる：
+// ここに秘密値は書かない。秘密値は `pnpm wrangler secret put <名前> -c deploy/cloudflare/wrangler.jsonc` で入れる：
 //   TOKEN_SECRET（VPS と同じ値）、ADMIN_PASSWORD_HASH、ADMIN_TOTP_SECRET、
-//   AWS_ACCESS_KEY_ID、AWS_SECRET_ACCESS_KEY、BACKUP_ENCRYPTION_KEY、STRIPE_WEBHOOK_SECRET
+//   AWS_ACCESS_KEY_ID、AWS_SECRET_ACCESS_KEY、BACKUP_ENCRYPTION_KEY、STRIPE_WEBHOOK_SECRET（販売するとき）
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "tsuzuri",
@@ -28,23 +27,32 @@
   },
 
   "vars": {
-    "SURFACES": "public",
-    // workers.dev の URL（末尾スラッシュなし）。デプロイ後に表示される URL を入れる
+    "SURFACES": "public,admin",
+    // この Worker の workers.dev の URL（末尾スラッシュなし）。初回のデプロイで表示される URL を入れる
     "PUBLIC_BASE_URL": "https://tsuzuri.example.workers.dev",
-    // メール本文のリンクの基点（任意）。空ならアプリの URL のまま
+    // メール本文のリンクの基点（任意）。空なら PUBLIC_BASE_URL。段階 1 で転送用のサブドメインを使うならその URL
     "LINK_BASE_URL": "",
+    // 段階 2（LINK_BASE_URL に静的なページを置いたあと）に "true"：確認・配信停止・配信設定のリンクを /u/#<token> の形にする
+    "LINK_TOKEN_IN_FRAGMENT": "false",
+    // 段階 2：静的なページを置いたサイトのオリジン（カンマ区切り）。読者向けの API とフォームの送信を、そのページから呼べるようにする
+    "CORS_ORIGINS": "",
     "AWS_REGION": "ap-northeast-1",
     "SES_CONFIGURATION_SET": "tsuzuri",
+    // CDK の出力 SesEventsQueueUrl
     "SES_EVENTS_QUEUE_URL": "",
     "MAX_SEND_RATE": "1",
     "SEND_WINDOW_SECONDS": "45",
     "PRIVACY_URL": "",
-    "CORS_ORIGINS": "",
-    "BACKUP_KEEP_DAYS": "30"
+    "BACKUP_KEEP_DAYS": "30",
+    // Cloudflare Access（Zero Trust）のチームのドメイン（例 xxx.cloudflareaccess.com）と、/admin のアプリケーションの AUD タグ
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    // パスキーを登録したら "off" にすると、パスワード＋認証アプリのログインを止められる
+    "ADMIN_PASSWORD_LOGIN": "on"
   },
 
   "hyperdrive": [
-    // npx wrangler hyperdrive create tsuzuri-db --connection-string="<Supabase の Direct の接続文字列>"
+    // pnpm wrangler hyperdrive create tsuzuri-db --connection-string="<Supabase の接続文字列>"
     { "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }
   ],
 
@@ -56,40 +64,8 @@
   // 接続元の IP ごとの回数制限（Workers の Rate Limiting。period は 10 か 60 秒）
   "ratelimits": [
     { "name": "SIGNUP_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "LOGIN_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+    { "name": "API_LIMITER", "namespace_id": "1005", "simple": { "limit": 30, "period": 60 } },
     { "name": "ALL_LIMITER", "namespace_id": "1003", "simple": { "limit": 600, "period": 60 } }
-  ],
-
-  "env": {
-    "admin": {
-      "name": "tsuzuri-admin",
-      "workers_dev": true,
-      "preview_urls": false,
-      "triggers": { "crons": [] },
-      "vars": {
-        "SURFACES": "admin",
-        // 読者向けの Worker の URL（管理画面から送るメールの配信停止リンク・フォームタグ・特商法のページなどに使う）
-        "PUBLIC_BASE_URL": "https://tsuzuri.example.workers.dev",
-        // メール本文のリンクの基点（任意。読者向けの Worker と同じ値にそろえる）
-        "LINK_BASE_URL": "",
-        // 管理画面の Worker の workers.dev の URL（パスキーはこのホスト名に結びつく）
-        "ADMIN_BASE_URL": "https://tsuzuri-admin.example.workers.dev",
-        "AWS_REGION": "ap-northeast-1",
-        "SES_CONFIGURATION_SET": "tsuzuri",
-        // Cloudflare Access（Zero Trust）のチーム名のドメインと、アプリケーションの AUD タグ
-        "ACCESS_TEAM_DOMAIN": "",
-        "ACCESS_AUD": "",
-        // パスキーを登録したら "off" にすると、パスワード＋認証アプリのログインを止められる
-        "ADMIN_PASSWORD_LOGIN": "on"
-      },
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }],
-      "r2_buckets": [
-        { "binding": "FILES", "bucket_name": "tsuzuri-files" },
-        { "binding": "BACKUPS", "bucket_name": "tsuzuri-backups" }
-      ],
-      "ratelimits": [
-        { "name": "LOGIN_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
-        { "name": "ALL_LIMITER", "namespace_id": "1004", "simple": { "limit": 600, "period": 60 } }
-      ]
-    }
-  }
+  ]
 }

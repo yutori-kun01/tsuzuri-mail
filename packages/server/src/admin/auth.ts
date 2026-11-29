@@ -14,9 +14,16 @@ export async function audit(db: Db, action: string, target?: string, detail: Rec
   await db.query("INSERT INTO admin_audit (action, target, detail) VALUES ($1, $2, $3)", [action, target ?? null, JSON.stringify(detail)]);
 }
 
+/**
+ * パスワードでのログインがロック中か。数えるのはパスワードの失敗だけ。
+ * パスキーは総当たりで破れないので、ロックの対象にしない（他人がわざと失敗を重ねて、オーナーをパスキーごと締め出せないように）。
+ */
 export async function isLocked(ctx: AppContext): Promise<boolean> {
   const since = new Date(ctx.now().getTime() - LOCK_MINUTES * 60_000);
-  const [r] = await ctx.db.query<{ n: number }>("SELECT count(*)::int AS n FROM admin_login_failures WHERE occurred_at > $1", [since]);
+  const [r] = await ctx.db.query<{ n: number }>(
+    "SELECT count(*)::int AS n FROM admin_login_failures WHERE occurred_at > $1 AND method = 'password'",
+    [since],
+  );
   return (r?.n ?? 0) >= MAX_FAILURES;
 }
 
@@ -28,7 +35,7 @@ export async function login(ctx: AppContext, password: string, code: string): Pr
   if (await isLocked(ctx)) return "locked";
   const ok = verifyPassword(password, ctx.admin.passwordHash) && verifyTotp(ctx.admin.totpSecret, code.trim(), ctx.now());
   if (!ok) {
-    await ctx.db.query("INSERT INTO admin_login_failures (occurred_at) VALUES ($1)", [ctx.now()]);
+    await ctx.db.query("INSERT INTO admin_login_failures (occurred_at, method) VALUES ($1, 'password')", [ctx.now()]);
     await audit(ctx.db, "admin.login_failed");
     return (await isLocked(ctx)) ? "locked" : "invalid";
   }

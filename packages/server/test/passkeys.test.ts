@@ -90,12 +90,19 @@ describe("admin passkeys", () => {
     expect((await json("/admin/passkey/login/options", undefined, "", "cross-site")).status).toBe(403);
   });
 
-  it("locks after repeated failures like the password login", async () => {
+  it("パスワードの失敗が続いても、パスキーでは入れる（他人にわざと締め出されない）", async () => {
     const cookie = await passwordLogin();
-    await register(cookie, authenticator("ec"));
+    const mine = authenticator("ec");
+    await register(cookie, mine);
+    // 知らないパスキーでの失敗は記録するが、ロックはしない
     const stranger = authenticator("ec");
-    for (let i = 0; i < 5; i++) await loginWith(stranger);
-    expect((await json("/admin/passkey/login/options", undefined)).status).toBe(429);
+    for (let i = 0; i < 6; i++) await loginWith(stranger);
+    expect((await json("/admin/passkey/login/options", undefined)).status).toBe(200);
+    // パスワードの失敗でロックしても
+    for (let i = 0; i < 5; i++) await app.request(`${BASE}/admin/login`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin" }, body: "password=wrong&code=000000" });
+    expect((await app.request(`${BASE}/admin/login`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin" }, body: "password=wrong&code=000000" })).status).toBe(429);
+    // 自分のパスキーなら入れる
+    expect((await loginWith(mine)).status).toBe(200);
   });
 
   it("shows the passkey buttons on the login page", async () => {

@@ -8,6 +8,7 @@
 - 導入期はメール（SES）のみ。LINE は将来。送信は `MailProvider` 越しにだけ行い、プロバイダ固有コードを他に漏らさない。
 - 決済は `PaymentProvider` 越しにだけ扱う（まず Stripe）。カード情報は扱わない。通知は一意制約（payment_events、orders）で二重に処理しない。docs/commerce.md。
 - 読者データの正本は PostgreSQL。標準SQLの範囲で書き、特定クラウド固有DBに依存しない。
+- 新しい表を作るマイグレーションには `ALTER TABLE … ENABLE ROW LEVEL SECURITY` を書く（Supabase のデータ API から読めないように。0020_security.sql、doctor が確かめる）。
 - 二重送信の防止は DB の一意制約（messages.idempotency_key）で担保する。アプリ側のチェックだけに頼らない。
 - 配信停止・苦情・ハードバウンスは、スコアや区分より常に優先する。
 

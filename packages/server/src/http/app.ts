@@ -7,6 +7,7 @@ import { confirm, FORM_OPEN_SQL, subscribe, unsubscribe } from "../services/subs
 import { recordClick, recordDownload, recordOpen, recordRead } from "../services/tracking.js";
 import { listCustomVariables } from "../services/variables.js";
 import { handlePaymentEvent } from "../services/commerce.js";
+import { registerReaderApi } from "./api.js";
 import { getPreferences, PAUSE_OPTIONS, savePreferences } from "../services/preferences.js";
 import { createAdmin } from "../admin/index.js";
 import { downloadResponse } from "../providers/files.js";
@@ -151,11 +152,12 @@ export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): 
 
   if (opts.corsOrigins?.length) {
     const allowed = new Set(opts.corsOrigins);
-    app.use(
-      "/f/*",
-      cors({ origin: (o) => (allowed.has(o) ? o : null), allowMethods: ["POST"], allowHeaders: ["Content-Type", "Accept"], maxAge: 600 }),
-    );
+    // credentials なし（Cookie を送らせない）。許したオリジンにだけ応答を読ませる
+    const policy = cors({ origin: (o) => (allowed.has(o) ? o : null), allowMethods: ["GET", "POST"], allowHeaders: ["Content-Type", "Accept"], maxAge: 600 });
+    app.use("/f/*", policy);
+    app.use("/api/*", policy);
   }
+  registerReaderApi(app, getCtx, { enqueue: opts.enqueue });
 
   // 自分で配る保存先（VPS のディスク、R2）に置いた特典ファイル（署名付き・期限付きのリンクでだけ配る）
   app.get("/files/:token", async (c) => {

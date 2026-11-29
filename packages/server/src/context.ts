@@ -80,6 +80,11 @@ export interface AppContext {
    * Cloudflare で管理画面を別の Worker にしたときに使う。パスキーはこのホスト名に結びつく。
    */
   adminBaseUrl?: string;
+  /**
+   * 段階 2：確認・配信停止・配信設定のリンクを、トークンを # の後ろに入れた形（/u/#<token>）にする。
+   * LINK_BASE_URL に置いた静的なページが # の後ろを読んで API を呼ぶ。サーバーのログや Referer にトークンが残らない。
+   */
+  linkTokenInFragment?: boolean;
   /** 署名付きトークンの鍵（32文字以上） */
   secret: string;
   settings: AppSettings;
@@ -112,6 +117,11 @@ export function url(ctx: AppContext, path: string): string {
 /** メール本文や、読者に見せるために貼る URL（LINK_BASE_URL があればそちら） */
 export function linkUrl(ctx: AppContext, path: string): string {
   return `${ctx.linkBaseUrl || ctx.publicBaseUrl}${path}`;
+}
+
+/** 読者に見せるページ（確認・配信停止・配信設定）へのリンク */
+export function readerPageUrl(ctx: AppContext, page: "confirm" | "u" | "p", token: string): string {
+  return ctx.linkTokenInFragment && ctx.linkBaseUrl ? linkUrl(ctx, `/${page}/#${token}`) : linkUrl(ctx, `/${page}/${token}`);
 }
 
 /** 特定電子メール法の表示に必要な項目のうち、未設定のもの */

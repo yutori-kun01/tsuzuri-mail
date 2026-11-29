@@ -7,7 +7,7 @@ LP から決済して、買った人に商品のメール（続きのメール�
 LP（自分のサイト） ──▶ Stripe の決済画面（Payment Link / Checkout）
                                    │ 支払い完了
                                    ▼
-                     Stripe ──Webhook──▶ /hooks/stripe（読者向けの Worker）
+                     Stripe ──Webhook──▶ /hooks/stripe（Worker）
                                    │ 署名を確かめる → 同じ通知は 1 回だけ
                                    ▼
           注文を記録 → 購入者を読者として持つ → 受け取る権利 → タグ → 商品のシナリオを始める
@@ -48,7 +48,7 @@ LP（自分のサイト） ──▶ Stripe の決済画面（Payment Link / Che
 
 1. 管理画面の「商品と注文」で商品を作り、識別名（例 `course-a`）を決める。届けるシナリオは、使い道を「商品を届ける」にしたものから選ぶ。
 2. Stripe で Payment Link（または Checkout）を作り、メタデータに `tsuzuri_product` = 識別名 を入れる。お知らせの同意を取るなら、プロモーションメールの同意を集める設定を有効にする。
-3. Stripe の Webhook に `https://<読者向けの Worker>/hooks/stripe` を登録し、次の 3 つを送るようにする。
+3. Stripe の Webhook に `https://<Worker のホスト>/hooks/stripe` を登録し、次の 3 つを送るようにする。
    - `checkout.session.completed`
    - `checkout.session.async_payment_succeeded`（コンビニ払いなど、あとから入金されるもの）
    - `charge.refunded`

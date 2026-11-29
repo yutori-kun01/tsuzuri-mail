@@ -12,7 +12,7 @@
     "tsuzuri": "tsx packages/server/src/cli.ts",
     "start:vps": "node --import tsx packages/server/src/vps/main.ts",
     "cf:dev": "wrangler dev -c deploy/cloudflare/wrangler.jsonc --test-scheduled",
-    "cf:deploy": "wrangler deploy -c deploy/cloudflare/wrangler.jsonc && wrangler deploy -c deploy/cloudflare/wrangler.jsonc --env admin",
+    "cf:deploy": "wrangler deploy -c deploy/cloudflare/wrangler.jsonc",
     "cf:check": "wrangler deploy -c deploy/cloudflare/wrangler.jsonc --dry-run --outdir .wrangler/dry-run"
   },
   "devDependencies": {

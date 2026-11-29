@@ -9,7 +9,7 @@ import {
 } from "@tsuzuri/core";
 import type { Context, Hono } from "hono";
 import type { AppContext } from "../context.js";
-import { audit, isLocked, startSession } from "./auth.js";
+import { audit, startSession } from "./auth.js";
 import { back, flashFrom, one, readForm } from "./common.js";
 import { icon } from "./icons.js";
 import { adminPage, emptyState, h, jst, pageHeader } from "./ui.js";
@@ -105,7 +105,7 @@ export function registerPasskeyLogin(app: Hono, getCtx: () => Promise<AppContext
     const ctx = await getCtx();
     if (!sameSite(c)) return c.json({ error: "forbidden" }, 403);
     if (!ctx.admin) return c.json({ error: "管理画面のログイン情報が設定されていません" }, 503);
-    if (await isLocked(ctx)) return c.json({ error: "ログインの失敗が続いたため、15 分間ログインできません。" }, 429);
+    // パスワードのロック中でも、パスキーでは入れる（パスキーは総当たりで破れない。回数は接続元ごとの制限と、チャレンジの上限で抑える）
     const challenge = await issueChallenge(ctx, "login");
     if (!challenge) return c.json({ error: "しばらく待ってからもう一度お試しください。" }, 429);
     const { rpId } = relyingParty(ctx, c);
@@ -117,9 +117,9 @@ export function registerPasskeyLogin(app: Hono, getCtx: () => Promise<AppContext
     const ctx = await getCtx();
     if (!sameSite(c)) return c.json({ error: "forbidden" }, 403);
     if (!ctx.admin) return c.json({ error: "管理画面のログイン情報が設定されていません" }, 503);
-    if (await isLocked(ctx)) return c.json({ error: "ログインの失敗が続いたため、15 分間ログインできません。" }, 429);
     const fail = async (msg = "パスキーを確認できませんでした。") => {
-      await ctx.db.query("INSERT INTO admin_login_failures (occurred_at) VALUES ($1)", [ctx.now()]);
+      // 記録は残すが、パスワードのロックには数えない
+      await ctx.db.query("INSERT INTO admin_login_failures (occurred_at, method) VALUES ($1, 'passkey')", [ctx.now()]);
       await audit(ctx.db, "admin.passkey_login_failed");
       return c.json({ error: msg }, 401);
     };
