@@ -120,7 +120,7 @@ describe("Xserver に置くファイル", () => {
       expect(html).toContain('name="referrer" content="no-referrer"');
     }
     const h = stage2Htaccess({ apiBase: "https://tsuzuri.example.workers.dev" });
-    expect(h).toContain("RewriteRule ^(confirm|u|p)/([^/]+)$ /$1/#$2 [R=302,NE,L]");
+    expect(h).toContain("RewriteCond %{REQUEST_URI} !/index\\.html$\nRewriteRule ^(confirm|u|p)/([^/]+)$ /$1/#$2 [R=302,NE,L]");
     expect(h).toContain("[R=307,L]");
   });
 });

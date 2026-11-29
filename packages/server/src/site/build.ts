@@ -64,11 +64,12 @@ RewriteCond %{REQUEST_METHOD} =POST
 RewriteRule ^((u|f|r)/.*)$ ${base}/$1 [R=307,L]
 
 # 古いメールのリンク（トークンがパスに入っている）は、トークンを # の後ろに移してこのサイトのページへ
+RewriteCond %{REQUEST_URI} !/index\.html$
 RewriteRule ^(confirm|u|p)/([^/]+)$ /$1/#$2 [R=302,NE,L]
 
 # 計測・特典・Web 版・フォーム・ファイル・特商法の表記・送信者情報は Workers へ
 RewriteRule ^((c|o|d|w|f|files)/.*)$ ${base}/$1 [R=302,L]
-RewriteRule ^(legal(/commerce)?|sent)/?$ ${base}/$1 [R=302,L]
+RewriteRule ^(legal(/commerce)?|sent|health)/?$ ${base}/$1 [R=302,L]
 
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
@@ -160,7 +161,7 @@ export const TARGET_LABEL: Record<SiteTarget, string> = {
 /** 静的なサイトで、パスごとに Workers へ送るもの（段階 2） */
 const FORWARD_ANY = ["f", "r"]; // POST もある → メソッドを保つ
 const FORWARD_GET = ["c", "o", "d", "w", "files"];
-const FORWARD_EXACT = ["legal", "legal/commerce", "sent"];
+const FORWARD_EXACT = ["legal", "legal/commerce", "sent", "health"];
 
 export function nginxConf(o: SiteBuildOptions & { stage: 1 | 2 }): string {
   const base = checkBase(o.apiBase);
@@ -180,7 +181,8 @@ add_header Referrer-Policy "no-referrer" always;
 add_header X-Frame-Options "DENY" always;
 
 # 古いメールのワンクリック配信停止（POST）はメソッドを保って Workers へ。リンク（GET）はトークンを # の後ろに移してこのサイトのページへ
-location ~ ^/(confirm|u|p)/([^/]+)$ {
+# （index.html は除く：nginx が /u/ を開くときに内部で /u/index.html を探すため）
+location ~ ^/(confirm|u|p)/(?!index\.html$)([^/]+)$ {
     if ($request_method = POST) { return 307 ${base}$request_uri; }
     return 302 /$1/#$2;
 }

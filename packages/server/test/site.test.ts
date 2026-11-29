@@ -114,6 +114,14 @@ describe("置き場所の種類ごとの転送の設定", () => {
     expect(s1).toContain("if ($request_method = POST) { return 307 https://tsuzuri.example.workers.dev$request_uri; }");
     const s2 = buildSite({ apiBase: api, stage: 2, target: "nginx" })["tsuzuri-nginx.conf"]!;
     expect(s2).toContain("return 302 /$1/#$2;");
+    // 本物の nginx で見つかった不具合：/u/ を開くと内部で /u/index.html を探し、それも古いリンクとして # に移していた
+    expect(s2).toContain("location ~ ^/(confirm|u|p)/(?!index\\.html$)([^/]+)$");
+  });
+  it("段階 2 でも /health は Workers へ転送する（管理画面の「置いたファイルを確かめる」が使う）", () => {
+    for (const t of SITE_TARGETS) {
+      const files = buildSite({ apiBase: api, stage: 2, target: t });
+      expect(Object.values(files).join("\n")).toMatch(/health/);
+    }
   });
   it("Netlify・Cloudflare Pages と Vercel：メソッドで分けられないので、Workers へ送るものは 307", () => {
     const n = buildSite({ apiBase: api, stage: 2, target: "netlify" });
