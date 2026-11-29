@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
+import { A } from "../admin/paths.js";
 
 /**
  * IP ごとの簡易レート制限（固定ウィンドウ）。
@@ -85,7 +86,7 @@ export function cloudflareClientIp(c: Context): string {
 export const DEFAULT_RULES: RateRule[] = [
   { name: "signup", match: (c) => c.req.method === "POST" && c.req.path.startsWith("/f/"), limit: 10, windowMs: 60_000 },
   // パスワードとパスキーのログイン（パスキーはロックの対象にしないので、ここで回数を抑える）
-  { name: "login", match: (c) => c.req.method === "POST" && (c.req.path === "/admin/login" || c.req.path.startsWith("/admin/passkey/login")), limit: 10, windowMs: 60_000 },
+  { name: "login", match: (c) => c.req.method === "POST" && (c.req.path === A("/login") || c.req.path.startsWith(A("/passkey/login"))), limit: 10, windowMs: 60_000 },
   // 読者向けの API（トークンの総当たりを抑える）
   { name: "api", match: (c) => c.req.method === "POST" && c.req.path.startsWith("/api/"), limit: 30, windowMs: 60_000 },
   { name: "all", match: () => true, limit: 600, windowMs: 60_000 },

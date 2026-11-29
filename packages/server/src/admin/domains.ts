@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { emailDomain, isDomainName, sesDnsRecords } from "@tsuzuri/core";
 import type { Hono } from "hono";
 import { senderDomains, type AppContext, type IdentityStatus } from "../context.js";
@@ -75,7 +76,7 @@ export function registerDomains(app: Hono, getCtx: () => Promise<AppContext>): v
       const uses = used.sequences + used.broadcasts;
       const remove =
         !isDefault
-          ? `<form method="post" action="/admin/domains/remove" class="inline" onsubmit="return confirm('${h(d)} を送信ドメインから外しますか？（AWS 側の登録は残ります）')"><input type="hidden" name="domain" value="${h(d)}"><button type="submit" class="danger"${uses ? ` disabled title="使っているシナリオ・一斉配信があります"` : ""}>外す</button></form>`
+          ? `<form method="post" action="${A()}/domains/remove" class="inline" onsubmit="return confirm('${h(d)} を送信ドメインから外しますか？（AWS 側の登録は残ります）')"><input type="hidden" name="domain" value="${h(d)}"><button type="submit" class="danger"${uses ? ` disabled title="使っているシナリオ・一斉配信があります"` : ""}>外す</button></form>`
           : "";
       cards.push(`<section class="card"><div class="domain-head"><h2>${h(d)}</h2>${isDefault ? '<span class="pill">既定（設定の送信元）</span>' : ""}<span style="flex:1"></span>${remove}</div>
 <div>${statusPills(st)}</div>
@@ -100,10 +101,10 @@ ${ctx.identityStatus ? "" : `<section class="card"><p class="muted" style="margi
 ${cards.join("\n")}
 <section class="card"><h2>ドメインを追加</h2>
 <p class="muted" style="margin:0">送信専用のサブドメイン（例 <code>news.example.jp</code>）をおすすめします。普段のメールと評判を分けられ、既存のメールの設定に影響しません。</p>
-<form method="post" action="/admin/domains" class="row" style="align-items:flex-end"><div><label>ドメイン</label><input type="text" name="domain" placeholder="news.example.jp" required></div><div style="flex:0"><button type="submit">${icon("plus", 16)}追加</button></div></form>
+<form method="post" action="${A()}/domains" class="row" style="align-items:flex-end"><div><label>ドメイン</label><input type="text" name="domain" placeholder="news.example.jp" required></div><div style="flex:0"><button type="submit">${icon("plus", 16)}追加</button></div></form>
 <p class="muted">追加したら、上に出る手順で AWS 側の登録（デプロイ）と DNS の設定を行います。送信元アドレスに使えるのは、状態が「送信できます」になってからです。</p></section>
 <script>document.querySelectorAll('button.copy').forEach(function(b){b.addEventListener('click',function(){var t=document.getElementById(b.dataset.copy).textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.classList.add('done');setTimeout(function(){b.classList.remove('done')},1200)}).catch(function(){})})});</script>`;
-    return c.html(adminPage({ title: "送信ドメイン", active: "/admin/domains", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "送信ドメイン", active: `${A()}/domains`, body, flash: flashFrom(c) }));
   });
 
   const saveDomains = async (ctx: AppContext, list: string[]) => {
@@ -119,24 +120,24 @@ ${cards.join("\n")}
     const ctx = await getCtx();
     const f = await readForm(c);
     const d = one(f, "domain").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/\.$/, "");
-    if (!isDomainName(d)) return back(c, "/admin/domains", "err", "ドメインの形を確認してください（例 news.example.jp）");
-    if (senderDomains(ctx).includes(d)) return back(c, "/admin/domains", "err", "そのドメインはもう登録されています");
+    if (!isDomainName(d)) return back(c, `${A()}/domains`, "err", "ドメインの形を確認してください（例 news.example.jp）");
+    if (senderDomains(ctx).includes(d)) return back(c, `${A()}/domains`, "err", "そのドメインはもう登録されています");
     const cur = ctx.settings.sendingDomains ?? [];
-    if (cur.length >= 10) return back(c, "/admin/domains", "err", "追加できる送信ドメインは 10 個までです");
+    if (cur.length >= 10) return back(c, `${A()}/domains`, "err", "追加できる送信ドメインは 10 個までです");
     await saveDomains(ctx, [...cur, d]);
     await audit(ctx.db, "domain.add", d);
-    return back(c, "/admin/domains", "ok", `${d} を追加しました。表示される手順で AWS 側の登録と DNS の設定を行ってください`);
+    return back(c, `${A()}/domains`, "ok", `${d} を追加しました。表示される手順で AWS 側の登録と DNS の設定を行ってください`);
   });
 
   app.post("/domains/remove", async (c) => {
     const ctx = await getCtx();
     const d = one(await readForm(c), "domain").trim().toLowerCase();
     const cur = ctx.settings.sendingDomains ?? [];
-    if (!cur.includes(d)) return back(c, "/admin/domains", "err", "そのドメインは追加の送信ドメインにありません");
+    if (!cur.includes(d)) return back(c, `${A()}/domains`, "err", "そのドメインは追加の送信ドメインにありません");
     const used = await usage(ctx, d);
-    if (used.sequences + used.broadcasts > 0) return back(c, "/admin/domains", "err", "このドメインを使っているシナリオ・一斉配信があるため外せません");
+    if (used.sequences + used.broadcasts > 0) return back(c, `${A()}/domains`, "err", "このドメインを使っているシナリオ・一斉配信があるため外せません");
     await saveDomains(ctx, cur.filter((x) => x !== d));
     await audit(ctx.db, "domain.remove", d);
-    return back(c, "/admin/domains", "ok", `${d} を外しました（AWS 側の登録は残っています。不要なら tsuzuri.local.json からも外してデプロイします）`);
+    return back(c, `${A()}/domains`, "ok", `${d} を外しました（AWS 側の登録は残っています。不要なら tsuzuri.local.json からも外してデプロイします）`);
   });
 }

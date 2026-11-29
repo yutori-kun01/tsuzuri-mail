@@ -22,6 +22,7 @@ import { scheduleDueSteps } from "./services/sequences.js";
 import { staleQueuedMessages } from "./services/tracking.js";
 import { runAutomations } from "./services/automations.js";
 import { listCustomVariables, setCustomVariable } from "./services/variables.js";
+import { A, setAdminBase } from "./admin/paths.js";
 
 // 手元では .env、VPS の systemd 版では /etc/tsuzuri/tsuzuri.env を読む（Docker 版は compose.yml が TSUZURI_ENV_FILE を指定）
 const envFile = process.env.TSUZURI_ENV_FILE ?? (existsSync(".env") ? ".env" : "/etc/tsuzuri/tsuzuri.env");
@@ -273,11 +274,12 @@ async function main(): Promise<void> {
       const send = async (ids: string[]) => {
         for (const id of ids) await sendMessage(ctx, id);
       };
+      setAdminBase(process.env.ADMIN_PATH);
       const app = createApp(async () => ctx, { enqueue: send });
       const port = Number(values.port ?? 8787);
       serve({ fetch: app.fetch, port });
       console.log(`http://localhost:${port}/f/<フォームのslug> で試せます（メールは送らずここに表示）`);
-      console.log(ctx.admin ? `管理画面：http://localhost:${port}/admin` : "管理画面を使うには、先に pnpm tsuzuri admin:setup --local を実行してください");
+      console.log(ctx.admin ? `管理画面：http://localhost:${port}${A()}` : "管理画面を使うには、先に pnpm tsuzuri admin:setup --local を実行してください");
       setInterval(async () => {
         try {
           await runAutomations(ctx);

@@ -10,6 +10,7 @@ import { handlePaymentEvent } from "../services/commerce.js";
 import { registerReaderApi } from "./api.js";
 import { getPreferences, PAUSE_OPTIONS, savePreferences } from "../services/preferences.js";
 import { createAdmin } from "../admin/index.js";
+import { A, maskAdminPath } from "../admin/paths.js";
 import { downloadResponse } from "../providers/files.js";
 import { DEFAULT_RULES, rateLimit, type RateLimitOptions } from "./ratelimit.js";
 import { embedSnippet, formPage, messagePage, page, readBeaconScript } from "./pages.js";
@@ -33,7 +34,7 @@ export interface AppOptions {
    * 管理画面の Worker だけに Cloudflare Access をかけられる。
    */
   surfaces?: { public?: boolean; admin?: boolean };
-  /** /admin の前に挟む確認（Cloudflare Access の JWT の確認など） */
+  /** 管理画面（ADMIN_PATH）の前に挟む確認（Cloudflare Access の JWT の確認など） */
   adminGuard?: MiddlewareHandler;
   /** 別のサイトのページから fetch で登録 API を呼ぶときに許すオリジン（CORS） */
   corsOrigins?: string[];
@@ -131,19 +132,19 @@ export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): 
   const transferBody = bodyLimit({ maxSize: 64 * 1024 * 1024, onError: (c) => c.text("too large", 413) });
   app.use("*", (c, next) => {
     const p = c.req.path;
-    if (p === "/admin/transfer/import") return transferBody(c, next);
-    if (p.startsWith("/admin")) return adminBody(c, next);
+    if (p === A("/transfer/import")) return transferBody(c, next);
+    if (p === A() || p.startsWith(A("/"))) return adminBody(c, next);
     if (p.startsWith("/hooks/")) return hookBody(c, next);
     return smallBody(c, next);
   });
-  // レート制限は管理画面より先に入れる（後に入れると /admin には効かない）
+  // レート制限は管理画面より先に入れる（後に入れると管理画面には効かない）
   if (opts.rateLimit) app.use("*", rateLimit(DEFAULT_RULES, opts.rateLimit === true ? Date.now : opts.rateLimit));
   if (opts.surfaces?.admin !== false) {
     if (opts.adminGuard) {
-      app.use("/admin", opts.adminGuard);
-      app.use("/admin/*", opts.adminGuard);
+      app.use(A(), opts.adminGuard);
+      app.use(A("/*"), opts.adminGuard);
     }
-    app.route("/admin", createAdmin(getCtx, { enqueue: opts.enqueue }));
+    app.route(A(), createAdmin(getCtx, { enqueue: opts.enqueue }));
   }
 
   app.get("/health", (c) => c.text("ok"));
@@ -507,7 +508,8 @@ ${pausedNote}
   });
 
   app.onError((err, c) => {
-    console.error("request failed", c.req.method, c.req.path.split("/").slice(0, 2).join("/"), err.message);
+    // 管理画面のパスはログにも出さない
+    console.error("request failed", c.req.method, maskAdminPath(c.req.path).split("/").slice(0, 2).join("/"), err.message);
     return c.html(messagePage("エラーが発生しました", "時間をおいてもう一度お試しください。"), 500);
   });
 

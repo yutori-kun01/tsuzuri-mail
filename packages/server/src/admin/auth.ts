@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { createToken, verifyPassword, verifyToken, verifyTotp } from "@tsuzuri/core";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -54,13 +55,13 @@ export function startSession(c: Context, ctx: AppContext): void {
     httpOnly: true,
     secure: secure(c),
     sameSite: "Strict",
-    path: "/admin",
+    path: `${A()}`,
     maxAge: SESSION_HOURS * 3600,
   });
 }
 
 export function endSession(c: Context): void {
-  deleteCookie(c, SESSION_COOKIE, { path: "/admin", secure: secure(c) });
+  deleteCookie(c, SESSION_COOKIE, { path: `${A()}`, secure: secure(c) });
 }
 
 export function hasSession(c: Context, ctx: AppContext): boolean {
@@ -77,7 +78,7 @@ export function requireAdmin(getCtx: () => Promise<AppContext>): MiddlewareHandl
   return async (c, next) => {
     const ctx = await getCtx();
     if (!hasSession(c, ctx)) {
-      return c.req.method === "GET" ? c.redirect("/admin/login", 303) : c.text("unauthorized", 401);
+      return c.req.method === "GET" ? c.redirect(`${A()}/login`, 303) : c.text("unauthorized", 401);
     }
     if (c.req.method !== "GET" && c.req.method !== "HEAD") {
       const site = c.req.header("sec-fetch-site");

@@ -16,6 +16,7 @@ import { loadSettings, refreshSettings, settingsFromEnv, type AppContext } from 
 import { pgDb } from "../db.js";
 import { MIGRATIONS_DIR, migrate } from "../migrate.js";
 import { createApp } from "../http/app.js";
+import { setAdminBase } from "../admin/paths.js";
 import { LocalFileStorage, localBackupWriter, pruneLocalBackups } from "../providers/local.js";
 import { ConsoleProvider, SesProvider, sesIdentityStatus } from "../providers/ses.js";
 import { exportAll, pruneOldData } from "../services/backup.js";
@@ -225,6 +226,7 @@ async function main(): Promise<void> {
     wake();
   };
 
+  setAdminBase(env.ADMIN_PATH);
   const app = createApp(async () => ctx, {
     enqueue: async (ids) => (ids.length ? wake() : kick()),
     rateLimit: true,

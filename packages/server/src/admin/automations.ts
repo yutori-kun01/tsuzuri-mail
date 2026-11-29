@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import type { Hono } from "hono";
 import type { AppContext } from "../context.js";
 import { ACTIONS, describeRule, TRIGGERS, type ActionType, type Rule, type TriggerType } from "../services/automations.js";
@@ -44,8 +45,8 @@ export function registerAutomations(app: Hono, getCtx: () => Promise<AppContext>
         return `<section class="card rule${r.active ? "" : " off"}"><div class="rule-line">
 <span class="rule-chip when"><small>もし</small>${icon("zap", 14)}${h(when)}</span><span class="rule-arrow">${icon("arrow-right", 16)}</span><span class="rule-chip then"><small>したら</small>${h(then)}</span></div>
 <div class="rule-foot"><span class="muted">${r.active ? '<span class="pill good">動作中</span>' : '<span class="pill">停止中</span>'}${r.name !== `${when} → ${then}`.slice(0, 60) ? `${h(r.name)}・` : ""}これまでに ${r.runs} 人が対象になりました</span><div class="actions" style="margin:0">
-<form method="post" action="/admin/automations/${h(r.id)}/active" class="inline"><input type="hidden" name="active" value="${r.active ? "0" : "1"}"><button type="submit" class="${r.active ? "sub" : ""}">${icon(r.active ? "power-off" : "power", 16)}${r.active ? "止める" : "動かす"}</button></form>
-<form method="post" action="/admin/automations/${h(r.id)}/delete" class="inline" onsubmit="return confirm('このルールを削除しますか？')"><button class="danger" type="submit">削除</button></form></div></div></section>`;
+<form method="post" action="${A()}/automations/${h(r.id)}/active" class="inline"><input type="hidden" name="active" value="${r.active ? "0" : "1"}"><button type="submit" class="${r.active ? "sub" : ""}">${icon(r.active ? "power-off" : "power", 16)}${r.active ? "止める" : "動かす"}</button></form>
+<form method="post" action="${A()}/automations/${h(r.id)}/delete" class="inline" onsubmit="return confirm('このルールを削除しますか？')"><button class="danger" type="submit">削除</button></form></div></div></section>`;
       })
       .join("");
 
@@ -62,7 +63,7 @@ export function registerAutomations(app: Hono, getCtx: () => Promise<AppContext>
 <div class="preset-row">${presets
       .map((p) => `<button type="button" class="preset" data-trigger="${p.trigger}" data-action="${p.action}"><b>${h(p.label)}</b><span>${h(p.hint)}</span></button>`)
       .join("")}</div>
-<form method="post" action="/admin/automations" id="rule-form">
+<form method="post" action="${A()}/automations" id="rule-form">
 <div class="rule-build">
 <div class="build-card when"><div class="build-title">${icon("zap", 16)}もし（きっかけ）</div><select id="trigger_type" name="trigger_type" aria-label="きっかけ" onchange="tzShow(this,'t-')">${(Object.keys(TRIGGERS) as TriggerType[]).map((k) => opt(k, TRIGGERS[k])).join("")}</select>
 <div class="t-link_click"><label for="link_url">押されたリンク（この文字を含む URL）</label><input id="link_url" type="text" name="link_url" list="url-list" placeholder="https://example.com/course">
@@ -105,7 +106,7 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
 </style>
 ${builder}
 ${rules.length ? cards : emptyState({ icon: "zap", title: "まだルールがありません", text: "上の「よく使う形」から選ぶと簡単に作れます。" })}`;
-    return c.html(adminPage({ title: "自動化", active: "/admin/automations", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "自動化", active: `${A()}/automations`, body, flash: flashFrom(c) }));
   });
 
   app.post("/automations", async (c) => {
@@ -113,7 +114,7 @@ ${rules.length ? cards : emptyState({ icon: "zap", title: "まだルールがあ
     const f = await readForm(c);
     const trigger = one(f, "trigger_type") as TriggerType;
     const action = one(f, "action_type") as ActionType;
-    if (!(trigger in TRIGGERS) || !(action in ACTIONS)) return back(c, "/admin/automations", "err", "きっかけと動作を選んでください");
+    if (!(trigger in TRIGGERS) || !(action in ACTIONS)) return back(c, `${A()}/automations`, "err", "きっかけと動作を選んでください");
     const triggerValue = {
       link_click: one(f, "link_url"),
       tag_added: one(f, "trigger_tag"),
@@ -123,19 +124,19 @@ ${rules.length ? cards : emptyState({ icon: "zap", title: "まだルールがあ
       refunded: one(f, "trigger_product"),
     }[trigger];
     const actionValue = action === "add_tag" || action === "remove_tag" ? one(f, "action_tag") : one(f, "action_seq");
-    if (!triggerValue) return back(c, "/admin/automations", "err", trigger === "link_click" ? "押されたリンクの URL（の一部）を入れてください" : "きっかけの対象を選んでください");
-    if (!actionValue) return back(c, "/admin/automations", "err", "付ける・外すタグ、または始める・止めるシナリオを選んでください");
-    if (trigger === "link_click" && triggerValue.length < 8) return back(c, "/admin/automations", "err", "URL は 8 文字以上にしてください（短すぎると関係ないリンクにも反応するため）");
-    if (actionValue.length > 200 || triggerValue.length > 500) return back(c, "/admin/automations", "err", "入力が長すぎます");
+    if (!triggerValue) return back(c, `${A()}/automations`, "err", trigger === "link_click" ? "押されたリンクの URL（の一部）を入れてください" : "きっかけの対象を選んでください");
+    if (!actionValue) return back(c, `${A()}/automations`, "err", "付ける・外すタグ、または始める・止めるシナリオを選んでください");
+    if (trigger === "link_click" && triggerValue.length < 8) return back(c, `${A()}/automations`, "err", "URL は 8 文字以上にしてください（短すぎると関係ないリンクにも反応するため）");
+    if (actionValue.length > 200 || triggerValue.length > 500) return back(c, `${A()}/automations`, "err", "入力が長すぎます");
     if (trigger === "tag_added" && (action === "add_tag" || action === "remove_tag") && triggerValue === actionValue)
-      return back(c, "/admin/automations", "err", "きっかけと同じタグは付け外しできません");
+      return back(c, `${A()}/automations`, "err", "きっかけと同じタグは付け外しできません");
     const [when, then] = describeRule({ trigger_type: trigger, trigger_value: triggerValue, action_type: action, action_value: actionValue }, await ruleNames(ctx));
     const [row] = await ctx.db.query<{ id: string }>(
       "INSERT INTO automation_rules (name, trigger_type, trigger_value, action_type, action_value) VALUES ($1, $2, $3, $4, $5) RETURNING id",
       [one(f, "name") || `${when} → ${then}`.slice(0, 60), trigger, triggerValue, action, actionValue],
     );
     await audit(ctx.db, "automation.create", row!.id);
-    return back(c, "/admin/automations", "ok", "ルールを作りました。これから起きることに対して動きます");
+    return back(c, `${A()}/automations`, "ok", "ルールを作りました。これから起きることに対して動きます");
   });
 
   app.post("/automations/:id/active", async (c) => {
@@ -143,13 +144,13 @@ ${rules.length ? cards : emptyState({ icon: "zap", title: "まだルールがあ
     const active = one(await readForm(c), "active") === "1";
     await ctx.db.query("UPDATE automation_rules SET active = $2, updated_at = now() WHERE id::text = $1", [c.req.param("id"), active]);
     await audit(ctx.db, active ? "automation.start" : "automation.stop", c.req.param("id"));
-    return back(c, "/admin/automations", "ok", active ? "ルールを動かしました" : "ルールを止めました");
+    return back(c, `${A()}/automations`, "ok", active ? "ルールを動かしました" : "ルールを止めました");
   });
 
   app.post("/automations/:id/delete", async (c) => {
     const ctx = await getCtx();
     await ctx.db.query("DELETE FROM automation_rules WHERE id::text = $1", [c.req.param("id")]);
     await audit(ctx.db, "automation.delete", c.req.param("id"));
-    return back(c, "/admin/automations", "ok", "削除しました");
+    return back(c, `${A()}/automations`, "ok", "削除しました");
   });
 }

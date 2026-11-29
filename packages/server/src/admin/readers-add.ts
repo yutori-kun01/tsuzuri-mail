@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import type { Hono } from "hono";
 import type { AppContext } from "../context.js";
 import { decodeCsv, importContacts, splitTags, type ImportReport } from "../services/import.js";
@@ -31,8 +32,8 @@ function evidenceField(required: boolean): string {
 
 function addTabs(current: "manual" | "csv"): string {
   return tabs([
-    { href: "/admin/readers/new", label: "1 人ずつ追加", current: current === "manual" },
-    { href: "/admin/readers/new?tab=csv", label: "CSV で取り込む", current: current === "csv" },
+    { href: `${A()}/readers/new`, label: "1 人ずつ追加", current: current === "manual" },
+    { href: `${A()}/readers/new?tab=csv`, label: "CSV で取り込む", current: current === "csv" },
   ]);
 }
 
@@ -81,14 +82,14 @@ export function registerReaderAdd(app: Hono, getCtx: () => Promise<AppContext>, 
       .join("")}</select>`;
 
     const manual = `<div class="split"><div>
-<form method="post" action="/admin/readers/new" class="card">
+<form method="post" action="${A()}/readers/new" class="card">
 <div class="row"><div><label for="email">メールアドレス（必須）</label><input id="email" type="email" name="email" required maxlength="254" autocomplete="off"></div>
 <div><label for="name">名前（任意。%name% に入ります）</label><input id="name" type="text" name="name" maxlength="40" autocomplete="off"></div></div>
 <h2>登録のしかた</h2>
 <label class="check"><input type="radio" name="mode" value="invite" checked${forms.length ? "" : " disabled"}>本人に確認メールを送る（おすすめ）</label>
 <div style="margin:4px 0 12px 24px">
 <p class="muted" style="margin:0">本人がメールのリンクを押すと登録が完了します。選んだフォームの確認メール・タグ・特典・シナリオがそのまま使われます。</p>
-${forms.length ? `<select name="form_id" aria-label="使うフォーム">${forms.map((f) => `<option value="${h(f.id)}">${h(f.name)}${f.active ? "" : "（受付停止中）"}</option>`).join("")}</select>` : `<p class="muted">フォームがまだ無いため選べません。<a href="/admin/forms">フォームを作る</a></p>`}
+${forms.length ? `<select name="form_id" aria-label="使うフォーム">${forms.map((f) => `<option value="${h(f.id)}">${h(f.name)}${f.active ? "" : "（受付停止中）"}</option>`).join("")}</select>` : `<p class="muted">フォームがまだ無いため選べません。<a href="${A()}/forms">フォームを作る</a></p>`}
 </div>
 <label class="check"><input type="radio" name="mode" value="direct"${forms.length ? "" : " checked"}>同意済みとして、すぐ配信中にする</label>
 <div style="margin:4px 0 0 24px">
@@ -99,19 +100,19 @@ ${evidenceField(false)}
 ${tagPicker({ name: "tags", tags: allTags, selected: [], allowNew: "newTags" })}
 ${seqSelect}
 </div>
-<div class="actions"><button type="submit">${icon("user-plus", 16)}追加する</button><a class="btn sub" href="/admin/readers">やめる</a></div>
+<div class="actions"><button type="submit">${icon("user-plus", 16)}追加する</button><a class="btn sub" href="${A()}/readers">やめる</a></div>
 </form></div>
 <aside class="card"><h2 class="with-icon">${icon("info", 16)}大切なこと</h2><p class="muted" style="margin:0 0 8px">${h(LEGAL_NOTE)}</p>
 <p class="muted" style="margin:0">配信停止・苦情・不達になった人は、ここからは戻せません（本人がフォームから登録し直すことはできます）。</p></aside></div>`;
 
     const csv = `<div class="split"><div>
-<form method="post" action="/admin/readers/import/preview" class="card" enctype="multipart/form-data">
+<form method="post" action="${A()}/readers/import/preview" class="card" enctype="multipart/form-data">
 <label for="file">CSV ファイル（UTF-8 または Excel の CSV（Shift_JIS）、5MB まで）</label><input id="file" type="file" name="file" accept=".csv,text/csv">
 <label for="csv">またはここに貼り付け</label><textarea id="csv" name="csv" style="min-height:160px" placeholder="email,name&#10;yamada@example.com,山田"></textarea>
 <div class="row"><div><label for="label">取り込み元の名前（必須。この名前のタグが付きます）</label><input id="label" type="text" name="label" required maxlength="40" placeholder="例：old-newsletter"></div>
 <div><label for="tags">全員に付けるタグ（任意。カンマ区切り）</label><input id="tags" type="text" name="tags"></div></div>
 ${evidenceField(true)}
-<div class="actions"><button type="submit">${icon("eye", 16)}内容を確認する</button><a class="btn sub" href="/admin/readers">やめる</a></div>
+<div class="actions"><button type="submit">${icon("eye", 16)}内容を確認する</button><a class="btn sub" href="${A()}/readers">やめる</a></div>
 <p class="muted" style="margin-top:8px">次の画面で、追加される人数と読めない行を確認してから取り込みます。この時点ではまだ何も登録されません。</p>
 </form></div>
 <aside class="card"><h2 class="with-icon">${icon("info", 16)}CSV の書き方</h2>
@@ -125,9 +126,9 @@ ${evidenceField(true)}
 <p class="muted" style="margin:0 0 8px">既に登録されているアドレスは変更しません（配信停止した人を勝手に戻さないため）。取り込んだ人は確認メールなしで配信中になります。</p>
 <p class="muted" style="margin:0">${h(LEGAL_NOTE)}</p></aside></div>`;
 
-    const body = `${pageHeader({ title: "読者を追加", desc: "1 人ずつ追加するか、CSV でまとめて取り込みます。", back: ["/admin/readers", "読者"] })}
+    const body = `${pageHeader({ title: "読者を追加", desc: "1 人ずつ追加するか、CSV でまとめて取り込みます。", back: [`${A()}/readers`, "読者"] })}
 ${addTabs(tab)}${tab === "csv" ? csv : manual}`;
-    return c.html(adminPage({ title: "読者を追加", active: "/admin/readers", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "読者を追加", active: `${A()}/readers`, body, flash: flashFrom(c) }));
   });
 
   app.post("/readers/new", async (c) => {
@@ -137,21 +138,21 @@ ${addTabs(tab)}${tab === "csv" ? csv : manual}`;
     const name = one(f, "name");
     if (one(f, "mode") === "invite") {
       const r = await inviteByForm(ctx, one(f, "form_id"), email, name || undefined);
-      if (r.status === "invalid-email") return back(c, "/admin/readers/new", "err", "メールアドレスの形式が正しくありません");
-      if (r.status === "form-not-found") return back(c, "/admin/readers/new", "err", "フォームが見つかりません");
-      if (r.status === "blocked") return back(c, "/admin/readers/new", "err", `確認メールは送りませんでした：${r.reason}`);
-      if (r.status === "throttled") return back(c, "/admin/readers/new", "err", "このアドレスには 24 時間以内に確認メールを何度も送っています。時間をおいてください");
+      if (r.status === "invalid-email") return back(c, `${A()}/readers/new`, "err", "メールアドレスの形式が正しくありません");
+      if (r.status === "form-not-found") return back(c, `${A()}/readers/new`, "err", "フォームが見つかりません");
+      if (r.status === "blocked") return back(c, `${A()}/readers/new`, "err", `確認メールは送りませんでした：${r.reason}`);
+      if (r.status === "throttled") return back(c, `${A()}/readers/new`, "err", "このアドレスには 24 時間以内に確認メールを何度も送っています。時間をおいてください");
       await audit(ctx.db, "reader.invite", r.contactId);
-      if (r.status === "already-active") return back(c, `/admin/readers/${r.contactId}`, "ok", "既に配信中の読者でした。フォームのタグとシナリオを付けました");
+      if (r.status === "already-active") return back(c, `${A()}/readers/${r.contactId}`, "ok", "既に配信中の読者でした。フォームのタグとシナリオを付けました");
       // 招待は常に確認メールで確かめる（requireConfirmation）ので、ここで登録完了になることはない
-      if (r.status === "subscribed") return back(c, `/admin/readers/${r.contactId}`, "ok", "登録しました");
+      if (r.status === "subscribed") return back(c, `${A()}/readers/${r.contactId}`, "ok", "登録しました");
       await opts.enqueue([r.messageId]);
-      return back(c, `/admin/readers/${r.contactId}`, "ok", "確認メールの送信を受け付けました。本人がリンクを押すと登録が完了します（送信の状態は配信ログで確認できます）");
+      return back(c, `${A()}/readers/${r.contactId}`, "ok", "確認メールの送信を受け付けました。本人がリンクを押すと登録が完了します（送信の状態は配信ログで確認できます）");
     }
     const evidence = one(f, "evidence");
-    if (!evidence) return back(c, "/admin/readers/new", "err", "どのように同意を得たかを書いてください");
+    if (!evidence) return back(c, `${A()}/readers/new`, "err", "どのように同意を得たかを書いてください");
     const at = one(f, "consented_at") ? fromJstInput(one(f, "consented_at")) : undefined;
-    if (one(f, "consented_at") && !at) return back(c, "/admin/readers/new", "err", "同意した日時の形式が正しくありません");
+    if (one(f, "consented_at") && !at) return back(c, `${A()}/readers/new`, "err", "同意した日時の形式が正しくありません");
     const seq = one(f, "sequence_id");
     const r = await addContactManually(ctx, {
       email,
@@ -161,11 +162,11 @@ ${addTabs(tab)}${tab === "csv" ? csv : manual}`;
       ...(at ? { consentedAt: at } : {}),
       ...(seq ? { sequenceId: seq } : {}),
     });
-    if (r.status === "invalid-email") return back(c, "/admin/readers/new", "err", "メールアドレスの形式が正しくありません");
-    if (r.status === "blocked") return back(c, `/admin/readers/${r.contactId}`, "err", `変更しませんでした：${r.reason}`);
+    if (r.status === "invalid-email") return back(c, `${A()}/readers/new`, "err", "メールアドレスの形式が正しくありません");
+    if (r.status === "blocked") return back(c, `${A()}/readers/${r.contactId}`, "err", `変更しませんでした：${r.reason}`);
     await audit(ctx.db, r.status === "added" ? "reader.add" : "reader.update", r.contactId);
     const msg = r.status === "added" ? "読者を追加しました" : "既に登録されていたため、タグとシナリオを足しました";
-    return back(c, `/admin/readers/${r.contactId}`, "ok", `${msg}${seq ? (r.enrolled ? "（シナリオを開始）" : "（シナリオは開始済みか、開始できませんでした）") : ""}`);
+    return back(c, `${A()}/readers/${r.contactId}`, "ok", `${msg}${seq ? (r.enrolled ? "（シナリオを開始）" : "（シナリオは開始済みか、開始できませんでした）") : ""}`);
   });
 
   // CSV：確認（まだ登録しない）
@@ -176,49 +177,49 @@ ${addTabs(tab)}${tab === "csv" ? csv : manual}`;
     let csv = typeof body.csv === "string" ? body.csv : "";
     const file = body.file;
     if (file instanceof File && file.size > 0) {
-      if (file.size > MAX_CSV_BYTES) return back(c, "/admin/readers/new?tab=csv", "err", "CSV が大きすぎます（5MB まで）");
+      if (file.size > MAX_CSV_BYTES) return back(c, `${A()}/readers/new?tab=csv`, "err", "CSV が大きすぎます（5MB まで）");
       csv = decodeCsv(new Uint8Array(await file.arrayBuffer()));
     }
-    if (csv.length > MAX_CSV_BYTES) return back(c, "/admin/readers/new?tab=csv", "err", "CSV が大きすぎます（5MB まで）");
+    if (csv.length > MAX_CSV_BYTES) return back(c, `${A()}/readers/new?tab=csv`, "err", "CSV が大きすぎます（5MB まで）");
     const label = str("label");
     const evidence = str("evidence");
-    if (!csv.trim()) return back(c, "/admin/readers/new?tab=csv", "err", "CSV ファイルを選ぶか、内容を貼り付けてください");
-    if (!label || !evidence) return back(c, "/admin/readers/new?tab=csv", "err", "取り込み元の名前と、どのように同意を得たかを入れてください");
+    if (!csv.trim()) return back(c, `${A()}/readers/new?tab=csv`, "err", "CSV ファイルを選ぶか、内容を貼り付けてください");
+    if (!label || !evidence) return back(c, `${A()}/readers/new?tab=csv`, "err", "取り込み元の名前と、どのように同意を得たかを入れてください");
     let report: ImportReport;
     try {
       report = await importContacts(ctx.db, csv, { label, evidence, tags: list(str("tags")), dryRun: true });
     } catch (e) {
-      return back(c, "/admin/readers/new?tab=csv", "err", e instanceof Error ? e.message : String(e));
+      return back(c, `${A()}/readers/new?tab=csv`, "err", e instanceof Error ? e.message : String(e));
     }
     const confirm = report.imported
-      ? `<form method="post" action="/admin/readers/import" class="card">
+      ? `<form method="post" action="${A()}/readers/import" class="card">
 <textarea name="csv" hidden>${h(csv)}</textarea><input type="hidden" name="label" value="${h(label)}"><input type="hidden" name="evidence" value="${h(evidence)}"><input type="hidden" name="tags" value="${h(str("tags"))}">
 <p style="margin:0 0 4px">取り込み元：<b>${h(label)}</b>（タグ「${h(label)}」）${str("tags") ? `／全員に付けるタグ：${splitTags(str("tags").replace(/,/g, ";")).map((t) => `<span class="pill">${h(t)}</span>`).join("")}` : ""}</p>
 <p class="muted" style="margin:0 0 4px">同意の取り方：${h(evidence)}</p>
 <label class="check"><input type="checkbox" name="confirm" value="1" required>この ${report.imported} 人から配信の同意を得ていることを確認しました</label>
-<div class="actions"><button type="submit">${icon("user-plus", 16)}${report.imported} 人を取り込む</button><a class="btn sub" href="/admin/readers/new?tab=csv">やり直す</a></div></form>`
-      : emptyState({ icon: "inbox", title: "追加される読者はいません", text: "すべて登録済みか、読めない行でした。内容を確認してください。", action: linkButton("/admin/readers/new?tab=csv", "やり直す", "arrow-left", true) });
-    const page = `${pageHeader({ title: "取り込む内容の確認", desc: "まだ登録していません。内容を確かめてから取り込んでください。", back: ["/admin/readers/new?tab=csv", "CSV で取り込む"] })}
+<div class="actions"><button type="submit">${icon("user-plus", 16)}${report.imported} 人を取り込む</button><a class="btn sub" href="${A()}/readers/new?tab=csv">やり直す</a></div></form>`
+      : emptyState({ icon: "inbox", title: "追加される読者はいません", text: "すべて登録済みか、読めない行でした。内容を確認してください。", action: linkButton(`${A()}/readers/new?tab=csv`, "やり直す", "arrow-left", true) });
+    const page = `${pageHeader({ title: "取り込む内容の確認", desc: "まだ登録していません。内容を確かめてから取り込んでください。", back: [`${A()}/readers/new?tab=csv`, "CSV で取り込む"] })}
 ${summary(report, false)}${confirm}<h2>内容（問題のある行を先に表示）</h2>${reportTable(report, 100)}`;
-    return c.html(adminPage({ title: "取り込む内容の確認", active: "/admin/readers", body: page }));
+    return c.html(adminPage({ title: "取り込む内容の確認", active: `${A()}/readers`, body: page }));
   });
 
   // CSV：取り込み
   app.post("/readers/import", async (c) => {
     const ctx = await getCtx();
     const f = await readForm(c);
-    if (one(f, "confirm") !== "1") return back(c, "/admin/readers/new?tab=csv", "err", "確認のチェックを入れてください");
+    if (one(f, "confirm") !== "1") return back(c, `${A()}/readers/new?tab=csv`, "err", "確認のチェックを入れてください");
     const csv = typeof f.csv === "string" ? f.csv : "";
     const label = one(f, "label");
     const evidence = one(f, "evidence");
-    if (!csv.trim() || !label || !evidence || csv.length > MAX_CSV_BYTES) return back(c, "/admin/readers/new?tab=csv", "err", "取り込む内容が正しくありません。もう一度やり直してください");
+    if (!csv.trim() || !label || !evidence || csv.length > MAX_CSV_BYTES) return back(c, `${A()}/readers/new?tab=csv`, "err", "取り込む内容が正しくありません。もう一度やり直してください");
     const report = await importContacts(ctx.db, csv, { label, evidence, tags: list(one(f, "tags")) });
     await audit(ctx.db, "reader.import", undefined, { label, imported: report.imported, skipped: report.skippedExisting, invalid: report.invalid.length });
     const page = `${pageHeader({
       title: "取り込みが終わりました",
-      actions: linkButton(`/admin/readers?tag=${encodeURIComponent(label)}`, "取り込んだ読者を見る", "users"),
+      actions: linkButton(`${A()}/readers?tag=${encodeURIComponent(label)}`, "取り込んだ読者を見る", "users"),
     })}
 ${summary(report, true)}${report.invalid.length || report.duplicates ? `<h2>取り込まなかった行</h2>${reportTable({ ...report, rows: report.rows.filter((x) => x.result === "invalid" || x.result === "duplicate") }, 200)}` : ""}`;
-    return c.html(adminPage({ title: "取り込みが終わりました", active: "/admin/readers", body: page, flash: { kind: "ok", text: `${report.imported} 人を取り込みました` } }));
+    return c.html(adminPage({ title: "取り込みが終わりました", active: `${A()}/readers`, body: page, flash: { kind: "ok", text: `${report.imported} 人を取り込みました` } }));
   });
 }

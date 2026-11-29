@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { GROUP_KINDS, GROUP_NAME_MAX, groupItems, normalizeGroupName, parseLayout, type Group, type GroupKind } from "@tsuzuri/core";
 import type { Hono } from "hono";
 import type { AppContext } from "../context.js";
@@ -12,7 +13,7 @@ import { h } from "./ui.js";
  */
 
 const TABLES: Record<GroupKind, string> = { sequence: "sequences", form: "forms" };
-const LIST_PATH: Record<GroupKind, string> = { sequence: "/admin/sequences", form: "/admin/forms" };
+const LIST_PATH = (): Record<GroupKind, string> => ({ sequence: `${A()}/sequences`, form: `${A()}/forms` });
 const LABEL: Record<GroupKind, string> = { sequence: "シナリオ", form: "フォーム" };
 
 const asKind = (v: string): GroupKind | undefined => GROUP_KINDS.find((k) => k === v);
@@ -31,7 +32,7 @@ export function groupField(groups: Group[]): string {
 /** 「グループを作る」アコーディオン。作ると、そのグループの位置へ移動して目立たせる */
 export function groupCreator(kind: GroupKind): string {
   return `${GROUP_STYLE}<details class="card add-step" id="new-group"><summary>${icon("folder", 16)}グループを作る</summary>
-<form method="post" action="/admin/groups" class="row" style="align-items:flex-end"><input type="hidden" name="kind" value="${kind}">
+<form method="post" action="${A()}/groups" class="row" style="align-items:flex-end"><input type="hidden" name="kind" value="${kind}">
 <div><label>グループ名（例：商品受け渡し、ステップ）</label><input type="text" name="name" required maxlength="${GROUP_NAME_MAX}"></div>
 <div style="flex:0"><button type="submit">${icon("plus", 16)}作る</button></div></form>
 <p class="muted" style="margin-bottom:0">${LABEL[kind]}をまとめて一覧を見やすくします（配信の動きには影響しません）。行の左の ${icon("grip-vertical", 14)} をドラッグすると、並べ替えたり別のグループへ移したりできます。</p></details>`;
@@ -65,8 +66,8 @@ export function groupedList<T extends { id: string; group_id: string | null }>(o
           const g = s.group;
           const actions = g
             ? `<div class="group-actions"><details class="group-rename"><summary title="名前を変える" aria-label="名前を変える">${icon("pencil", 14)}</summary>
-<form method="post" action="/admin/groups/${h(g.id)}/rename"><input type="text" name="name" value="${h(g.name)}" required maxlength="${GROUP_NAME_MAX}" aria-label="グループ名"><button type="submit">保存</button></form></details>
-<form method="post" action="/admin/groups/${h(g.id)}/delete" class="inline" onsubmit="return confirm('グループ「${h(g.name)}」を削除しますか？（中の${LABEL[o.kind]}は消えず、グループなしに戻ります）')"><button type="submit" class="sub icon-only" title="グループを削除" aria-label="グループを削除">${icon("trash", 14)}</button></form></div>`
+<form method="post" action="${A()}/groups/${h(g.id)}/rename"><input type="text" name="name" value="${h(g.name)}" required maxlength="${GROUP_NAME_MAX}" aria-label="グループ名"><button type="submit">保存</button></form></details>
+<form method="post" action="${A()}/groups/${h(g.id)}/delete" class="inline" onsubmit="return confirm('グループ「${h(g.name)}」を削除しますか？（中の${LABEL[o.kind]}は消えず、グループなしに戻ります）')"><button type="submit" class="sub icon-only" title="グループを削除" aria-label="グループを削除">${icon("trash", 14)}</button></form></div>`
             : "";
           return `<section class="group-card" id="g-${g ? h(g.id) : "none"}"${g ? ` data-gid="${h(g.id)}"` : ""}><div class="group-head">${g ? `<span class="ghandle" draggable="true" title="ドラッグでグループを並べ替え">${icon("grip-vertical", 16)}</span>` : ""}${icon("folder", 16)}<h2>${h(g?.name ?? "グループなし")}</h2><span class="count">${s.items.length}</span>${actions}</div>
 ${table(s.items, g?.id ?? "")}</section>`;
@@ -114,7 +115,7 @@ if(type==='row'){var tb=e.target.closest('tbody[data-group]');if(!tb)return;e.pr
 else{var c=e.target.closest('[data-gid]');if(!c||c===drag)return;e.preventDefault();var r2=c.getBoundingClientRect();root.insertBefore(drag,(e.clientY-r2.top)>r2.height/2?c.nextSibling:c)}});
 root.addEventListener('drop',function(e){if(drag)e.preventDefault()});
 root.addEventListener('dragend',function(){if(!drag)return;drag.classList.remove('dragging');drag=null;var p=state();if(p.toString()===before)return;st.textContent='保存しています…';
-fetch('/admin/groups/order',{method:'POST',body:p,credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error();st.textContent='並びを保存しました'}).catch(function(){st.textContent='保存できませんでした。ページを読み込み直します';setTimeout(function(){location.reload()},1500)})});
+fetch('${A()}/groups/order',{method:'POST',body:p,credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error();st.textContent='並びを保存しました'}).catch(function(){st.textContent='保存できませんでした。ページを読み込み直します';setTimeout(function(){location.reload()},1500)})});
 })();</script>`;
 
 /** 送られてきた group_id が、その種類のグループとして実在するか（空ならグループなし、無ければ undefined） */
@@ -134,20 +135,20 @@ export function registerGroups(app: Hono, getCtx: () => Promise<AppContext>): vo
     const ctx = await getCtx();
     const f = await readForm(c);
     const kind = asKind(one(f, "kind"));
-    if (!kind) return back(c, "/admin", "err", "種類が正しくありません");
+    if (!kind) return back(c, `${A()}`, "err", "種類が正しくありません");
     const name = normalizeGroupName(one(f, "name"));
-    if (!name) return back(c, LIST_PATH[kind], "err", `グループ名は 1〜${GROUP_NAME_MAX} 文字にしてください`);
+    if (!name) return back(c, LIST_PATH()[kind], "err", `グループ名は 1〜${GROUP_NAME_MAX} 文字にしてください`);
     const rows = await ctx.db.query<{ id: string }>(
       `INSERT INTO item_groups (kind, name, position)
        VALUES ($1, $2, (SELECT coalesce(max(position), 0) + 1 FROM item_groups WHERE kind = $1))
        ON CONFLICT (kind, name) DO NOTHING RETURNING id`,
       [kind, name],
     );
-    if (!rows[0]) return back(c, LIST_PATH[kind], "err", "同じ名前のグループがあります");
+    if (!rows[0]) return back(c, LIST_PATH()[kind], "err", "同じ名前のグループがあります");
     await audit(ctx.db, "group.create", rows[0].id, { kind });
     // できたグループの位置へ飛ばす（#g-… がページ内の印になる）
     const text = `グループ「${name}」を作りました。${LABEL[kind]}をドラッグして入れてください`;
-    return c.redirect(`${LIST_PATH[kind]}?ok=${encodeURIComponent(text)}#g-${rows[0].id}`, 303);
+    return c.redirect(`${LIST_PATH()[kind]}?ok=${encodeURIComponent(text)}#g-${rows[0].id}`, 303);
   });
 
   /** ドラッグ後の並び全体（グループの順、項目の順と所属）を保存する。画面の fetch から呼ぶ */
@@ -172,23 +173,23 @@ export function registerGroups(app: Hono, getCtx: () => Promise<AppContext>): vo
     const ctx = await getCtx();
     const id = c.req.param("id");
     const kind = await groupKindOf(ctx, id);
-    if (!kind) return back(c, "/admin", "err", "グループが見つかりません");
+    if (!kind) return back(c, `${A()}`, "err", "グループが見つかりません");
     const name = normalizeGroupName(one(await readForm(c), "name"));
-    if (!name) return back(c, LIST_PATH[kind], "err", `グループ名は 1〜${GROUP_NAME_MAX} 文字にしてください`);
+    if (!name) return back(c, LIST_PATH()[kind], "err", `グループ名は 1〜${GROUP_NAME_MAX} 文字にしてください`);
     const dup = await ctx.db.query("SELECT 1 FROM item_groups WHERE kind = $1 AND name = $2 AND id::text <> $3", [kind, name, id]);
-    if (dup.length) return back(c, LIST_PATH[kind], "err", "同じ名前のグループがあります");
+    if (dup.length) return back(c, LIST_PATH()[kind], "err", "同じ名前のグループがあります");
     await ctx.db.query("UPDATE item_groups SET name = $2 WHERE id::text = $1", [id, name]);
     await audit(ctx.db, "group.rename", id);
-    return back(c, LIST_PATH[kind], "ok", "グループ名を変えました");
+    return back(c, LIST_PATH()[kind], "ok", "グループ名を変えました");
   });
 
   app.post("/groups/:id/delete", async (c) => {
     const ctx = await getCtx();
     const id = c.req.param("id");
     const kind = await groupKindOf(ctx, id);
-    if (!kind) return back(c, "/admin", "err", "グループが見つかりません");
+    if (!kind) return back(c, `${A()}`, "err", "グループが見つかりません");
     await ctx.db.query("DELETE FROM item_groups WHERE id::text = $1", [id]);
     await audit(ctx.db, "group.delete", id);
-    return back(c, LIST_PATH[kind], "ok", `グループを削除しました（中の${LABEL[kind]}はグループなしに戻りました）`);
+    return back(c, LIST_PATH()[kind], "ok", `グループを削除しました（中の${LABEL[kind]}はグループなしに戻りました）`);
   });
 }

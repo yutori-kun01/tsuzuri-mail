@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { randomUUID } from "node:crypto";
 import { checkSenderOverride, escapeHtml, renderEmail, resolveSender, type BodyFormat, type PlaceholderContext, type SenderOverride } from "@tsuzuri/core";
 import type { Context } from "hono";
@@ -148,11 +149,11 @@ export function senderFieldsHtml(
   const fields = `<div class="row"><div><label>送信者名</label><input type="text" name="from_name" maxlength="60" value="${e(row.from_name ?? "")}" placeholder="${e(s.fromName)}"></div>
 <div><label>送信元アドレス</label><input type="email" name="from_address" value="${e(row.from_address ?? "")}" placeholder="${e(s.fromAddress)}"></div>
 <div><label>返信先（任意）</label><input type="email" name="reply_to" value="${e(row.reply_to ?? "")}" placeholder="${e(s.replyTo ?? "")}"></div></div>
-<p class="muted" style="margin:8px 0 0">送信元アドレスに使えるドメイン：${domains.map((d) => `<code>@${e(d)}</code>`).join("、")}。別のドメインから送るには、先に<a href="/admin/domains">送信ドメイン</a>を登録します。</p>`;
+<p class="muted" style="margin:8px 0 0">送信元アドレスに使えるドメイン：${domains.map((d) => `<code>@${e(d)}</code>`).join("、")}。別のドメインから送るには、先に<a href="${A()}/domains">送信ドメイン</a>を登録します。</p>`;
   // 既定の送信者は、この tsuzuri を使っている人の「設定」の値（環境ごとに違う。決め打ちの値は出さない）
   const note = s.fromAddress
     ? `空欄なら設定の送信者「${e(s.fromName || "（送信者名なし）")}」&lt;${e(s.fromAddress)}&gt; で送ります`
-    : `空欄なら<a href="/admin/settings">設定</a>の送信者で送ります（まだ設定されていません）`;
+    : `空欄なら<a href="${A()}/settings">設定</a>の送信者で送ります（まだ設定されていません）`;
   if (inline) return `<p class="muted" style="margin:4px 0 0">${note}。</p>${fields}`;
   return `<details class="sender-box"${row.from_name || row.from_address || row.reply_to ? " open" : ""}><summary>送信者を変える（${note}）</summary>
 ${fields}</details>`;

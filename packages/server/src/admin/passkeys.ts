@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import {
   newChallenge,
   verifyAuthentication,
@@ -146,7 +147,7 @@ export function registerPasskeyLogin(app: Hono, getCtx: () => Promise<AppContext
     await ctx.db.query("DELETE FROM admin_login_failures");
     await audit(ctx.db, "admin.login", undefined, { method: "passkey", passkey: pk.id });
     startSession(c, ctx);
-    return c.json({ ok: true, redirect: "/admin" });
+    return c.json({ ok: true, redirect: `${A()}` });
   });
 }
 
@@ -162,8 +163,8 @@ export function registerPasskeys(app: Hono, getCtx: () => Promise<AppContext>): 
           .map(
             (r) => `<tr><td><b>${h(r.name)}</b></td><td>${(r.transports.length ? r.transports : ["internal"]).map((t) => `<span class="pill">${h(TRANSPORT_LABEL[t] ?? t)}</span>`).join("")}</td>
 <td>${h(jst(r.created_at))}</td><td>${r.last_used_at ? h(jst(r.last_used_at)) : '<span class="muted">まだ使っていません</span>'}</td>
-<td><div class="pk-acts"><details class="pk-rename"><summary class="btn sub">${icon("pencil", 14)}名前</summary><form method="post" action="/admin/passkeys/${h(r.id)}/rename" class="inline-form"><input type="text" name="name" value="${h(r.name)}" required maxlength="60" aria-label="名前"><button type="submit">保存</button></form></details>
-<form method="post" action="/admin/passkeys/${h(r.id)}/delete" class="inline" onsubmit="return confirm('パスキー「${h(r.name)}」を削除しますか？（端末側のパスキーは残りますが、ログインには使えなくなります）')"><button type="submit" class="sub icon-only" title="削除" aria-label="削除">${icon("trash", 14)}</button></form></div></td></tr>`,
+<td><div class="pk-acts"><details class="pk-rename"><summary class="btn sub">${icon("pencil", 14)}名前</summary><form method="post" action="${A()}/passkeys/${h(r.id)}/rename" class="inline-form"><input type="text" name="name" value="${h(r.name)}" required maxlength="60" aria-label="名前"><button type="submit">保存</button></form></details>
+<form method="post" action="${A()}/passkeys/${h(r.id)}/delete" class="inline" onsubmit="return confirm('パスキー「${h(r.name)}」を削除しますか？（端末側のパスキーは残りますが、ログインには使えなくなります）')"><button type="submit" class="sub icon-only" title="削除" aria-label="削除">${icon("trash", 14)}</button></form></div></td></tr>`,
           )
           .join("")}</table></div>`
       : emptyState({ icon: "key-round", title: "まだパスキーがありません", text: "登録すると、次からはパスワードと認証アプリのコードの代わりに、指紋・顔認証・端末の PIN でログインできます。" });
@@ -188,14 +189,14 @@ var st=document.getElementById('pk-status');
 document.querySelectorAll('[data-pk-register]').forEach(function(b){b.addEventListener('click',function(){
 st.textContent='';if(!window.PublicKeyCredential){st.textContent='このブラウザはパスキーに対応していません。';return}
 var hybrid=b.dataset.pkRegister==='hybrid';b.disabled=true;
-tzPost('/admin/passkeys/options',{hybrid:hybrid}).then(function(o){
+tzPost('${A()}/passkeys/options',{hybrid:hybrid}).then(function(o){
 o.publicKey.challenge=tzBuf(o.publicKey.challenge);o.publicKey.user.id=tzBuf(o.publicKey.user.id);
 o.publicKey.excludeCredentials=o.publicKey.excludeCredentials.map(function(x){return {type:'public-key',id:tzBuf(x.id),transports:x.transports}});
 return navigator.credentials.create({publicKey:o.publicKey})}).then(function(cr){
-var r=cr.response;return tzPost('/admin/passkeys',{name:document.getElementById('pk-name').value,credential:{id:cr.id,rawId:tzB64(cr.rawId),type:cr.type,response:{clientDataJSON:tzB64(r.clientDataJSON),attestationObject:tzB64(r.attestationObject),transports:r.getTransports?r.getTransports():[]}}})
-}).then(function(){location.href='/admin/passkeys?ok='+encodeURIComponent('パスキーを登録しました。次からはログイン画面の「パスキーでログイン」を使えます')}).catch(function(e){st.textContent=tzErr(e)}).finally(function(){b.disabled=false})})});
+var r=cr.response;return tzPost('${A()}/passkeys',{name:document.getElementById('pk-name').value,credential:{id:cr.id,rawId:tzB64(cr.rawId),type:cr.type,response:{clientDataJSON:tzB64(r.clientDataJSON),attestationObject:tzB64(r.attestationObject),transports:r.getTransports?r.getTransports():[]}}})
+}).then(function(){location.href='${A()}/passkeys?ok='+encodeURIComponent('パスキーを登録しました。次からはログイン画面の「パスキーでログイン」を使えます')}).catch(function(e){st.textContent=tzErr(e)}).finally(function(){b.disabled=false})})});
 })();</script>`;
-    return c.html(adminPage({ title: "パスキー", active: "/admin/passkeys", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "パスキー", active: `${A()}/passkeys`, body, flash: flashFrom(c) }));
   });
 
   app.post("/passkeys/options", async (c) => {
@@ -248,9 +249,9 @@ var r=cr.response;return tzPost('/admin/passkeys',{name:document.getElementById(
   app.post("/passkeys/:id/rename", async (c) => {
     const ctx = await getCtx();
     const name = one(await readForm(c), "name").replace(/\s+/g, " ").trim().slice(0, 60);
-    if (!name) return back(c, "/admin/passkeys", "err", "名前を入れてください");
+    if (!name) return back(c, `${A()}/passkeys`, "err", "名前を入れてください");
     await ctx.db.query("UPDATE admin_passkeys SET name = $2 WHERE id::text = $1", [c.req.param("id"), name]);
-    return back(c, "/admin/passkeys", "ok", "名前を変えました");
+    return back(c, `${A()}/passkeys`, "ok", "名前を変えました");
   });
 
   app.post("/passkeys/:id/delete", async (c) => {
@@ -258,6 +259,6 @@ var r=cr.response;return tzPost('/admin/passkeys',{name:document.getElementById(
     const id = c.req.param("id");
     await ctx.db.query("DELETE FROM admin_passkeys WHERE id::text = $1", [id]);
     await audit(ctx.db, "passkey.delete", id);
-    return back(c, "/admin/passkeys", "ok", "パスキーを削除しました");
+    return back(c, `${A()}/passkeys`, "ok", "パスキーを削除しました");
   });
 }

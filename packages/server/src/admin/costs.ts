@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { DEFAULT_SES_PRICE_PER_1000_USD, estimateMonthlySes, projectMonth, sesCostUsd } from "@tsuzuri/core";
 import type { Hono } from "hono";
 import { refreshSettings, type AppContext } from "../context.js";
@@ -94,7 +95,7 @@ export function registerCosts(app: Hono, getCtx: () => Promise<AppContext>): voi
 
 <section class="card plan"><h2 class="with-icon" style="margin-top:0">${icon("calculator", 16)}見込みを計算する</h2>
 <p class="muted" style="margin:0 0 4px">初期値は今のデータから入れています（一斉配信の回数は直近 90 日の平均で、実績が無ければ週 1 回＝月 4 回。登録は直近 30 日、通数は配信中のシナリオの平均）。数字を変えて「計算する」を押してください。</p>
-<form method="get" action="/admin/costs"><div class="row">
+<form method="get" action="${A()}/costs"><div class="row">
 <div><label>配信中の読者</label><input type="number" name="readers" min="0" value="${h(plan.readers)}"></div>
 <div><label>一斉配信（月あたりの回数）</label><input type="number" name="broadcasts" min="0" step="0.1" value="${h(plan.broadcastsPerMonth)}"></div>
 <div><label>新しい登録（月あたり）</label><input type="number" name="signups" min="0" value="${h(plan.signupsPerMonth)}"></div>
@@ -124,23 +125,23 @@ export function registerCosts(app: Hono, getCtx: () => Promise<AppContext>): voi
 <p class="muted" style="margin:8px 0 0">実際に SES へ渡した通数（テスト送信は含まない）。請求額は AWS の請求ダッシュボードで確認してください。</p></section>
 
 <section class="card"><h2 style="margin-top:0">単価と為替</h2>
-<form method="post" action="/admin/costs"><div class="row">
+<form method="post" action="${A()}/costs"><div class="row">
 <div><label>送信 1,000 通あたりの料金（USD）</label><input type="number" name="price" min="0" max="100" step="0.0001" value="${h(price)}" required></div>
 <div><label>為替（1 USD あたりの円。空なら円は出さない）</label><input type="number" name="usdJpy" min="0" max="10000" step="0.01" value="${h(rate ?? "")}"></div></div>
 <div class="actions"><button type="submit">保存する</button></div></form>
 <p class="muted" style="margin:8px 0 0">初期値の ${DEFAULT_SES_PRICE_PER_1000_USD} USD は、導入時に要件書へ記録した値です。料金は変わることがあるので、<a href="${PRICING_URL}" target="_blank" rel="noopener">Amazon SES の公式の料金ページ</a>で今の単価を確かめて入れてください。
 この計算に入っていないもの：添付ファイルなどのデータ量による料金、専用 IP や追加の機能の料金、無料枠、税、SNS・SQS など SES 以外のサービスの料金。</p></section>`;
-    return c.html(adminPage({ title: "SES の料金の目安", active: "/admin/costs", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "SES の料金の目安", active: `${A()}/costs`, body, flash: flashFrom(c) }));
   });
 
   app.post("/costs", async (c) => {
     const ctx = await getCtx();
     const f = await readForm(c);
     const price = Number(one(f, "price"));
-    if (!Number.isFinite(price) || price <= 0 || price > 100) return back(c, "/admin/costs", "err", "1,000 通あたりの料金を正しく入れてください");
+    if (!Number.isFinite(price) || price <= 0 || price > 100) return back(c, `${A()}/costs`, "err", "1,000 通あたりの料金を正しく入れてください");
     const rateRaw = one(f, "usdJpy");
     const rate = rateRaw === "" ? undefined : Number(rateRaw);
-    if (rate !== undefined && (!Number.isFinite(rate) || rate <= 0 || rate > 10_000)) return back(c, "/admin/costs", "err", "為替を正しく入れてください");
+    if (rate !== undefined && (!Number.isFinite(rate) || rate <= 0 || rate > 10_000)) return back(c, `${A()}/costs`, "err", "為替を正しく入れてください");
     const [cur] = await ctx.db.query<{ settings: Record<string, unknown> }>("SELECT settings FROM app_settings WHERE id = 1");
     const merged: Record<string, unknown> = { ...(cur?.settings ?? {}), sesPricePer1000Usd: price };
     if (rate === undefined) delete merged.usdJpy;
@@ -152,6 +153,6 @@ export function registerCosts(app: Hono, getCtx: () => Promise<AppContext>): voi
     if (rate === undefined) delete ctx.settings.usdJpy;
     await refreshSettings(ctx);
     await audit(ctx.db, "settings.costs");
-    return back(c, "/admin/costs", "ok", "保存しました");
+    return back(c, `${A()}/costs`, "ok", "保存しました");
   });
 }

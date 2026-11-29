@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { escapeHtml } from "@tsuzuri/core";
 import { ADMIN_FONTS_LINK, BRAND, FAVICON_LINK, logoMark, TOKENS_CSS } from "../ui/theme.js";
 import { icon, type IconName } from "./icons.js";
@@ -11,31 +12,31 @@ export const ADMIN_CSP =
   "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'";
 
 /** サイドバーの並び（デザインシステムの Sidebar に合わせて、配信・読者・設定のまとまりで分ける） */
-const NAV: (string | [string, string, IconName])[] = [
-  ["/admin", "ホーム", "house"],
+const NAV = (): (string | [string, string, IconName])[] => [
+  [`${A()}`, "ホーム", "house"],
   "配信",
-  ["/admin/broadcasts", "一斉配信", "send"],
-  ["/admin/sequences", "シナリオ", "workflow"],
-  ["/admin/automations", "自動化", "zap"],
-  ["/admin/logs", "配信ログ", "scroll-text"],
+  [`${A()}/broadcasts`, "一斉配信", "send"],
+  [`${A()}/sequences`, "シナリオ", "workflow"],
+  [`${A()}/automations`, "自動化", "zap"],
+  [`${A()}/logs`, "配信ログ", "scroll-text"],
   "読者",
-  ["/admin/readers", "読者", "users"],
-  ["/admin/forms", "フォーム", "file-input"],
-  ["/admin/routes", "登録経路", "split"],
-  ["/admin/topics", "配信の種類", "layers"],
-  ["/admin/tags", "タグ", "tag"],
+  [`${A()}/readers`, "読者", "users"],
+  [`${A()}/forms`, "フォーム", "file-input"],
+  [`${A()}/routes`, "登録経路", "split"],
+  [`${A()}/topics`, "配信の種類", "layers"],
+  [`${A()}/tags`, "タグ", "tag"],
   "販売",
-  ["/admin/commerce", "商品と注文", "shopping-bag"],
-  ["/admin/commerce/legal", "特商法の表記", "scale"],
+  [`${A()}/commerce`, "商品と注文", "shopping-bag"],
+  [`${A()}/commerce/legal`, "特商法の表記", "scale"],
   "設定",
-  ["/admin/variables", "置き換え文字", "braces"],
-  ["/admin/footers", "フッター", "panel-bottom"],
-  ["/admin/domains", "送信ドメイン", "globe"],
-  ["/admin/passkeys", "パスキー", "key-round"],
-  ["/admin/costs", "料金の目安", "calculator"],
-  ["/admin/backups", "バックアップ", "database-backup"],
-  ["/admin/transfer", "データの引き継ぎ", "hard-drive-download"],
-  ["/admin/settings", "設定", "settings"],
+  [`${A()}/variables`, "置き換え文字", "braces"],
+  [`${A()}/footers`, "フッター", "panel-bottom"],
+  [`${A()}/domains`, "送信ドメイン", "globe"],
+  [`${A()}/passkeys`, "パスキー", "key-round"],
+  [`${A()}/costs`, "料金の目安", "calculator"],
+  [`${A()}/backups`, "バックアップ", "database-backup"],
+  [`${A()}/transfer`, "データの引き継ぎ", "hard-drive-download"],
+  [`${A()}/settings`, "設定", "settings"],
 ];
 
 /**
@@ -436,19 +437,19 @@ export interface PageOptions {
 function head(title: string): string {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><title>${h(title)}｜${BRAND.name}</title>${FAVICON_LINK}${ADMIN_FONTS_LINK}<style>${STYLE}</style>
-<script src="/admin/assets/htmx.min.js" defer></script></head>`;
+<script src="${A()}/assets/htmx.min.js" defer></script></head>`;
 }
 
 /** スマホ下部のタブ（4 つ）。どのページがどのタブに属すか */
-const TABBAR: [string, string, IconName, string[]][] = [
-  ["/admin", "ホーム", "house", ["/admin"]],
-  ["/admin/broadcasts", "配信", "send", ["/admin/broadcasts", "/admin/sequences", "/admin/automations", "/admin/logs"]],
-  ["/admin/readers", "読者", "users", ["/admin/readers", "/admin/forms", "/admin/routes", "/admin/topics", "/admin/tags"]],
-  ["/admin/settings", "設定", "settings", ["/admin/commerce", "/admin/commerce/legal", "/admin/variables", "/admin/footers", "/admin/domains", "/admin/passkeys", "/admin/backups", "/admin/transfer", "/admin/costs", "/admin/settings"]],
+const TABBAR = (): [string, string, IconName, string[]][] => [
+  [`${A()}`, "ホーム", "house", [`${A()}`]],
+  [`${A()}/broadcasts`, "配信", "send", [`${A()}/broadcasts`, `${A()}/sequences`, `${A()}/automations`, `${A()}/logs`]],
+  [`${A()}/readers`, "読者", "users", [`${A()}/readers`, `${A()}/forms`, `${A()}/routes`, `${A()}/topics`, `${A()}/tags`]],
+  [`${A()}/settings`, "設定", "settings", [`${A()}/commerce`, `${A()}/commerce/legal`, `${A()}/variables`, `${A()}/footers`, `${A()}/domains`, `${A()}/passkeys`, `${A()}/backups`, `${A()}/transfer`, `${A()}/costs`, `${A()}/settings`]],
 ];
 
 function brandLink(id: string): string {
-  return `<a class="brand" href="/admin">${logoMark(28, id)}<span class="wordmark">${h(BRAND.name)}</span></a>`;
+  return `<a class="brand" href="${A()}">${logoMark(28, id)}<span class="wordmark">${h(BRAND.name)}</span></a>`;
 }
 
 
@@ -460,13 +461,13 @@ var first=labels.findIndex(function(l){return l!==''});hr.classList.add('head-ro
 t.querySelectorAll('tr').forEach(function(tr){if(tr===hr)return;var i=0;Array.prototype.forEach.call(tr.children,function(td){if(td.tagName!=='TD')return;td.setAttribute('data-label',td.colSpan>1?'':(labels[i]||''));if(i===first&&td.colSpan===1)td.classList.add('primary');i+=td.colSpan||1})})})})();</script>`;
 
 export function adminPage(o: PageOptions): string {
-  const nav = NAV.map((item) =>
+  const nav = NAV().map((item) =>
     typeof item === "string"
       ? `<div class="navgroup">${h(item)}</div>`
       : `<a class="navitem" href="${item[0]}"${o.active === item[0] ? ' aria-current="page"' : ""}>${icon(item[2], 18)}<span>${h(item[1])}</span></a>`,
   ).join("");
-  const logout = `<form method="post" action="/admin/logout"><button class="sub" type="submit">${icon("log-out", 16)}ログアウト</button></form>`;
-  const tabbar = TABBAR.map(
+  const logout = `<form method="post" action="${A()}/logout"><button class="sub" type="submit">${icon("log-out", 16)}ログアウト</button></form>`;
+  const tabbar = TABBAR().map(
     ([href, label, ic, group]) =>
       `<a href="${href}"${group.includes(o.active) ? ' aria-current="page"' : ""}>${icon(ic, 22)}<span>${h(label)}</span></a>`,
   ).join("");
@@ -688,7 +689,7 @@ export function topicPicker(o: {
   const card = (id: string, name: string, desc: string) =>
     `<label class="topic-card"><input type="radio" name="topic_id" value="${h(id)}"${(o.current ?? "") === id ? " checked" : ""}${dis}><span><b>${h(name)}</b>${desc ? `<small>${h(desc)}</small>` : ""}</span></label>`;
   return `<div class="topic-cards">${card("", o.noneLabel ?? "指定しない", "配信中の全員に届く")}${o.topics.map((t) => card(t.id, t.name, t.description ?? "")).join("")}</div>
-${o.topics.length ? "" : `<p class="muted" style="margin:4px 0 0">「メルマガ本誌」「お知らせ」のように分けると、読者が受け取る種類を選べます（<a href="/admin/topics">配信の種類を作る</a>）。</p>`}`;
+${o.topics.length ? "" : `<p class="muted" style="margin:4px 0 0">「メルマガ本誌」「お知らせ」のように分けると、読者が受け取る種類を選べます（<a href="${A()}/topics">配信の種類を作る</a>）。</p>`}`;
 }
 
 /** タブ（件数つき） */
@@ -712,7 +713,7 @@ ${error ? `<div class="flash error" role="alert">${icon("circle-x", 16)}${h(erro
 ${
   passwordLogin
     ? `<details class="pw-login"${error || !hasPasskeys ? " open" : ""}><summary>パスワードと認証アプリでログイン</summary>
-<form method="post" action="/admin/login">
+<form method="post" action="${A()}/login">
 <label for="password">パスワード</label><input id="password" name="password" type="password" autocomplete="current-password" required>
 <label for="code">認証アプリの 6 桁のコード</label><input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required>
 <div class="actions"><button type="submit" style="width:100%">ログイン</button></div></form></details>`
@@ -725,9 +726,9 @@ var st=document.getElementById('pk-status');
 document.querySelectorAll('[data-pk-login]').forEach(function(b){b.addEventListener('click',function(){
 st.textContent='';if(!window.PublicKeyCredential){st.textContent='このブラウザはパスキーに対応していません。パスワードでログインしてください。';return}
 var hybrid=b.dataset.pkLogin==='hybrid';b.disabled=true;
-tzPost('/admin/passkey/login/options').then(function(o){var pk={challenge:tzBuf(o.challenge),rpId:o.rpId,timeout:o.timeout,userVerification:o.userVerification,allowCredentials:[]};if(hybrid)pk.hints=['hybrid'];return navigator.credentials.get({publicKey:pk})})
-.then(function(cr){var r=cr.response;return tzPost('/admin/passkey/login',{id:cr.id,rawId:tzB64(cr.rawId),type:cr.type,response:{clientDataJSON:tzB64(r.clientDataJSON),authenticatorData:tzB64(r.authenticatorData),signature:tzB64(r.signature),userHandle:r.userHandle?tzB64(r.userHandle):null}})})
-.then(function(j){location.href=j.redirect||'/admin'}).catch(function(e){st.textContent=tzErr(e)}).finally(function(){b.disabled=false})})});
+tzPost('${A()}/passkey/login/options').then(function(o){var pk={challenge:tzBuf(o.challenge),rpId:o.rpId,timeout:o.timeout,userVerification:o.userVerification,allowCredentials:[]};if(hybrid)pk.hints=['hybrid'];return navigator.credentials.get({publicKey:pk})})
+.then(function(cr){var r=cr.response;return tzPost('${A()}/passkey/login',{id:cr.id,rawId:tzB64(cr.rawId),type:cr.type,response:{clientDataJSON:tzB64(r.clientDataJSON),authenticatorData:tzB64(r.authenticatorData),signature:tzB64(r.signature),userHandle:r.userHandle?tzB64(r.userHandle):null}})})
+.then(function(j){location.href=j.redirect||'${A()}'}).catch(function(e){st.textContent=tzErr(e)}).finally(function(){b.disabled=false})})});
 })();</script></body></html>`;
 }
 

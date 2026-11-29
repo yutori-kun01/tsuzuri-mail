@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { missingCommerceFields, type CommerceDisclosure } from "@tsuzuri/core";
 import type { Hono } from "hono";
 import { refreshSettings, linkUrl, url, type AppContext } from "../context.js";
@@ -75,7 +76,7 @@ export function registerCommerce(app: Hono, getCtx: () => Promise<AppContext>): 
 
     const seqOptions = (current: string | null) =>
       `<option value="">（なし）</option>${seqs.map((s) => `<option value="${h(s.id)}"${s.id === current ? " selected" : ""}>${h(s.name)}${s.status === "active" ? "" : "（配信中ではない）"}</option>`).join("")}`;
-    const editor = (p?: ProductRow) => `<form method="post" action="${p ? `/admin/commerce/products/${h(p.id)}` : "/admin/commerce/products"}">
+    const editor = (p?: ProductRow) => `<form method="post" action="${p ? `${A()}/commerce/products/${h(p.id)}` : `${A()}/commerce/products`}">
 <div class="row"><div><label>商品名</label><input type="text" name="name" value="${h(p?.name)}" required maxlength="80"></div>
 <div><label>識別名（Stripe のメタデータ tsuzuri_product に入れる。英小文字・数字・ハイフン）</label><input type="text" name="code" value="${h(p?.code)}" required pattern="[a-z0-9][a-z0-9-]{0,47}"${p ? " readonly" : ""}></div>
 <div><label>表示用の価格（税込・円。請求額の正本は Stripe）</label><input type="number" name="price_amount" min="0" value="${h(p?.price_amount ?? "")}"></div></div>
@@ -97,13 +98,13 @@ export function registerCommerce(app: Hono, getCtx: () => Promise<AppContext>): 
       ? `<div class="wrap"><table><tr><th>日時</th><th>商品</th><th>金額</th><th>状態</th><th>お知らせの同意</th><th>読者</th></tr>${orders
           .map(
             (o) =>
-              `<tr><td>${h(jst(o.paid_at))}</td><td>${o.product ? h(o.product) : '<span class="muted">（商品が見分けられない）</span>'}</td><td>${yen(o.amount, o.currency)}</td><td>${h(ORDER_LABEL[o.status] ?? o.status)}</td><td>${o.marketing_opt_in ? "あり" : "なし"}</td><td>${o.contact_id ? `<a href="/admin/readers/${h(o.contact_id)}">開く</a>` : "—"}</td></tr>`,
+              `<tr><td>${h(jst(o.paid_at))}</td><td>${o.product ? h(o.product) : '<span class="muted">（商品が見分けられない）</span>'}</td><td>${yen(o.amount, o.currency)}</td><td>${h(ORDER_LABEL[o.status] ?? o.status)}</td><td>${o.marketing_opt_in ? "あり" : "なし"}</td><td>${o.contact_id ? `<a href="${A()}/readers/${h(o.contact_id)}">開く</a>` : "—"}</td></tr>`,
           )
           .join("")}</table></div>`
       : emptyState({ icon: "receipt", title: "まだ注文がありません", text: "Stripe で支払いがあると、ここに出ます。" });
 
     const body = `${pageHeader({ title: "商品と注文", desc: "Stripe で受けた支払いを記録し、買った人に商品のシナリオやファイルを届けます。" })}
-${missing.length ? `<p class="flash error">${icon("triangle-exclamation-point", 16)}特定商取引法に基づく表記が未入力です（${h(missing.join("、"))}）。販売を始める前に<a href="/admin/commerce/legal">特商法の表記</a>を入れてください。</p>` : ""}
+${missing.length ? `<p class="flash error">${icon("triangle-exclamation-point", 16)}特定商取引法に基づく表記が未入力です（${h(missing.join("、"))}）。販売を始める前に<a href="${A()}/commerce/legal">特商法の表記</a>を入れてください。</p>` : ""}
 <section class="card"><h2 class="with-icon" style="margin-top:0">${icon("info", 16)}Stripe とのつなぎ方</h2>
 <ol class="muted" style="margin:0;padding-left:1.2em;line-height:1.9">
 <li>ここで商品を作り、識別名を決める</li>
@@ -114,7 +115,7 @@ ${missing.length ? `<p class="flash error">${icon("triangle-exclamation-point", 
 ${productCards || emptyState({ icon: "shopping-bag", title: "まだ商品がありません", text: "下で作ると、Stripe の支払いとつながります。" })}
 <details class="card add-step"${products.length ? "" : " open"}><summary>${icon("plus", 16)}商品を作る</summary>${editor()}</details>
 <section class="card"><h2 style="margin-top:0">最近の注文</h2>${orderTable}</section>`;
-    return c.html(adminPage({ title: "商品と注文", active: "/admin/commerce", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "商品と注文", active: `${A()}/commerce`, body, flash: flashFrom(c) }));
   });
 
   const saveProduct = async (ctx: AppContext, f: Record<string, string | string[]>, id?: string): Promise<string | undefined> => {
@@ -156,9 +157,9 @@ ${productCards || emptyState({ icon: "shopping-bag", title: "まだ商品があ�
     const ctx = await getCtx();
     const f = await readForm(c);
     const err = await saveProduct(ctx, f).catch((e: unknown) => (String(e).includes("products_provider_price_idx") ? "同じ Stripe の価格 ID の商品があります" : Promise.reject(e)));
-    if (err) return back(c, "/admin/commerce", "err", err);
+    if (err) return back(c, `${A()}/commerce`, "err", err);
     await audit(ctx.db, "product.create", one(f, "code"));
-    return back(c, "/admin/commerce", "ok", "商品を作りました");
+    return back(c, `${A()}/commerce`, "ok", "商品を作りました");
   });
 
   app.post("/commerce/products/:id", async (c) => {
@@ -167,9 +168,9 @@ ${productCards || emptyState({ icon: "shopping-bag", title: "まだ商品があ�
     const err = await saveProduct(ctx, f, c.req.param("id")).catch((e: unknown) =>
       String(e).includes("products_provider_price_idx") ? "同じ Stripe の価格 ID の商品があります" : Promise.reject(e),
     );
-    if (err) return back(c, "/admin/commerce", "err", err);
+    if (err) return back(c, `${A()}/commerce`, "err", err);
     await audit(ctx.db, "product.update", c.req.param("id"));
-    return back(c, "/admin/commerce", "ok", "保存しました");
+    return back(c, `${A()}/commerce`, "ok", "保存しました");
   });
 
   // ---- 特定商取引法に基づく表記 ----
@@ -189,14 +190,14 @@ ${productCards || emptyState({ icon: "shopping-bag", title: "まだ商品があ�
     const body = `${pageHeader({ title: "特商法の表記", desc: "ここに入れた内容から「特定商取引法に基づく表記」のページを自動で作ります。購入ページや LP からリンクしてください。" })}
 <section class="card"><p class="muted" style="margin:0">公開ページ：<a href="${h(page)}" target="_blank" rel="noopener">${h(page)}</a>${missing.length ? `（未入力：${h(missing.join("、"))}）` : ""}</p>
 <p class="muted" style="margin:8px 0 0">項目は通信販売の表記で一般に求められるものです。売る商品に合っているか、最終的な文言はご自身で確かめてください（このツールは法律の助言をしません）。</p></section>
-<form method="post" action="/admin/commerce/legal" class="card">
+<form method="post" action="${A()}/commerce/legal" class="card">
 <div class="row">${short.slice(0, 2).map(field).join("")}</div>
 <div class="row">${short.slice(2, 5).map(field).join("")}</div>
 <label class="check"><input type="checkbox" name="disclosureOnRequest" value="1"${d.disclosureOnRequest ? " checked" : ""}>所在地・電話番号が空のときは「請求があった場合には遅滞なく開示いたします」と表示する</label>
 <div class="row">${short.slice(5).map(field).join("")}</div>
 ${long.map(field).join("")}
 <div class="actions"><button type="submit">保存する</button></div></form>`;
-    return c.html(adminPage({ title: "特商法の表記", active: "/admin/commerce/legal", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "特商法の表記", active: `${A()}/commerce/legal`, body, flash: flashFrom(c) }));
   });
 
   app.post("/commerce/legal", async (c) => {
@@ -216,6 +217,6 @@ ${long.map(field).join("")}
     await refreshSettings(ctx);
     await audit(ctx.db, "settings.commerce");
     const missing = missingCommerceFields(next);
-    return back(c, "/admin/commerce/legal", "ok", missing.length ? `保存しました（未入力：${missing.join("、")}）` : "保存しました");
+    return back(c, `${A()}/commerce/legal`, "ok", missing.length ? `保存しました（未入力：${missing.join("、")}）` : "保存しました");
   });
 }

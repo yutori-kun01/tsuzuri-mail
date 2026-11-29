@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { Hono } from "hono";
 import { missingLegalFields, refreshSettings, type AppContext, type AppSettings } from "../context.js";
 import { defaultScoreSettings, validateCustomKey, type ScoreSettings } from "@tsuzuri/core";
@@ -71,7 +72,7 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
   // ---- ログイン ----
   app.get("/login", async (c) => {
     const ctx = await getCtx();
-    if (!ctx.admin) return c.html(loginPage("管理画面のログイン情報が設定されていません（docs/admin.md）"), 503);
+    if (!ctx.admin) return c.html(loginPage(`管理画面のログイン情報が設定されていません（docs${A()}.md）`), 503);
     const passkeys = await passkeyCount(ctx);
     return c.html(loginPage(undefined, passkeys > 0, passwordLoginOn(ctx, passkeys)));
   });
@@ -86,7 +87,7 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
     const r = await login(ctx, one(f, "password"), one(f, "code"));
     if (r === "ok") {
       startSession(c, ctx);
-      return c.redirect("/admin", 303);
+      return c.redirect(`${A()}`, 303);
     }
     const msg =
       r === "locked"
@@ -99,7 +100,7 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
 
   app.post("/logout", (c) => {
     endSession(c);
-    return c.redirect("/admin/login", 303);
+    return c.redirect(`${A()}/login`, 303);
   });
 
   // パスキーでのログイン（ログイン前に使う）
@@ -199,11 +200,11 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
               (SELECT count(*) FROM broadcasts WHERE status IN ('scheduled','sending','sent'))::int AS broadcasts`,
     );
     const steps: [boolean, string, string][] = [
-      [missingLegalFields(ctx.settings).length === 0, "送信者情報の設定", "/admin/settings"],
-      [(ctx.settings.testRecipients ?? []).length > 0, "テスト送信先の登録", "/admin/settings"],
-      [(counts?.forms ?? 0) > 0, "フォームを作成", "/admin/forms"],
-      [(counts?.sequences ?? 0) > 0, "シナリオを作成", "/admin/sequences"],
-      [(counts?.broadcasts ?? 0) > 0, "最初の一斉配信を予約", "/admin/broadcasts/new"],
+      [missingLegalFields(ctx.settings).length === 0, "送信者情報の設定", `${A()}/settings`],
+      [(ctx.settings.testRecipients ?? []).length > 0, "テスト送信先の登録", `${A()}/settings`],
+      [(counts?.forms ?? 0) > 0, "フォームを作成", `${A()}/forms`],
+      [(counts?.sequences ?? 0) > 0, "シナリオを作成", `${A()}/sequences`],
+      [(counts?.broadcasts ?? 0) > 0, "最初の一斉配信を予約", `${A()}/broadcasts/new`],
     ];
     const done = steps.filter((x) => x[0]).length;
     const setup =
@@ -219,15 +220,15 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
     const recentHtml = recent.length
       ? `<div class="wrap"><table><tr><th>件名</th><th>状態</th><th>配信日時</th><th>宛先</th><th>開封</th><th>クリック</th></tr>${recent
           .map(
-            (r) => `<tr><td><span class="mail-cell">${icon("mail", 16)}<a href="/admin/broadcasts/${h(r.id)}">${h(r.subject || "（件名なし）")}</a></span></td><td>${statusPill(r.status)}</td>
+            (r) => `<tr><td><span class="mail-cell">${icon("mail", 16)}<a href="${A()}/broadcasts/${h(r.id)}">${h(r.subject || "（件名なし）")}</a></span></td><td>${statusPill(r.status)}</td>
 <td>${h(jst(r.scheduled_at))}</td><td>${r.recipients.toLocaleString("ja-JP")}</td><td>${pct(r.opened, r.recipients)}</td><td>${pct(r.clicked, r.recipients)}</td></tr>`,
           )
           .join("")}</table></div>`
-      : emptyState({ icon: "send", title: "まだ一斉配信がありません", text: "下書きを作り、プレビューとテスト送信で確かめてから予約できます。", action: linkButton("/admin/broadcasts/new", "一斉配信を作る", "plus") });
+      : emptyState({ icon: "send", title: "まだ一斉配信がありません", text: "下書きを作り、プレビューとテスト送信で確かめてから予約できます。", action: linkButton(`${A()}/broadcasts/new`, "一斉配信を作る", "plus") });
 
     const notice = warn.length
       ? `<section class="card notice"><h2>${icon("triangle-exclamation-point", 18)}注意</h2><ul>${warn.map((t) => `<li>${h(t)}</li>`).join("")}</ul>
-<div class="actions"><a class="btn sub" href="/admin/logs">配信ログを確認${icon("arrow-right", 16)}</a></div></section>`
+<div class="actions"><a class="btn sub" href="${A()}/logs">配信ログを確認${icon("arrow-right", 16)}</a></div></section>`
       : `<section class="card notice ok"><h2>${icon("shield-check", 18)}配信は健全です</h2><p class="muted" style="margin:0">バウンス率 ${pct(cur.bounced, cur.sent)}・苦情率 ${pct(cur.complained, cur.sent)}（過去 ${range} 日）。目安はバウンス 5% 未満・苦情 0.1% 未満です。</p></section>`;
 
     const tierColors: Record<string, string> = { hot: "--chart-1", normal: "--chart-2", low: "--chart-3", dormant: "--chart-4", evaluating: "--chart-5" };
@@ -238,7 +239,7 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
     const body = `${pageHeader({
       title: "ホーム",
       desc: "配信の状況と、これからの行動を確認できます。",
-      actions: rangeSelect + linkButton("/admin/broadcasts/new", "一斉配信を作成", "plus"),
+      actions: rangeSelect + linkButton(`${A()}/broadcasts/new`, "一斉配信を作成", "plus"),
     })}
 ${setup}
 <div class="kpis">
@@ -257,15 +258,15 @@ ${kpiCard({
 <div class="two wide">
 <section class="card"><div class="card-head"><h2>配信と新規登録の推移（${range} 日）</h2>${legend(["送信数", "新規登録"])}</div>
 ${lineChart({ series: [sentS, subS], labels: keys.map((k) => `${Number(k.slice(5, 7))}/${Number(k.slice(8))}`), names: ["送信数", "新規登録"] })}</section>
-<section class="card"><div class="card-head"><h2>読者の区分</h2><a href="/admin/readers?status=active">一覧へ</a></div>
-${donut({ items: TIERS.map(([k, label]) => ({ label, value: get(byTier, k, "tier"), color: tierColors[k] ?? "--chart-5", href: `/admin/readers?tier=${k}&status=active` })), center: active.toLocaleString("ja-JP"), sub: "人" })}
+<section class="card"><div class="card-head"><h2>読者の区分</h2><a href="${A()}/readers?status=active">一覧へ</a></div>
+${donut({ items: TIERS.map(([k, label]) => ({ label, value: get(byTier, k, "tier"), color: tierColors[k] ?? "--chart-5", href: `${A()}/readers?tier=${k}&status=active` })), center: active.toLocaleString("ja-JP"), sub: "人" })}
 <p class="muted" style="margin:16px 0 0">区分はスコアから毎晩自動で決まります。休眠の読者には一斉配信が届きません。</p></section>
 </div>
 <div class="two wide">
-<section class="card"><div class="card-head"><h2>最近の一斉配信</h2><a href="/admin/broadcasts">すべて見る →</a></div>${recentHtml}</section>
+<section class="card"><div class="card-head"><h2>最近の一斉配信</h2><a href="${A()}/broadcasts">すべて見る →</a></div>${recentHtml}</section>
 ${notice}
 </div>`;
-    return c.html(adminPage({ title: "ホーム", active: "/admin", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "ホーム", active: `${A()}`, body, flash: flashFrom(c) }));
   });
 
   // ---- パスキー・データの引き継ぎ・料金の目安 ----
@@ -331,7 +332,7 @@ ${notice}
     const body = `${pageHeader({
       title: "読者",
       desc: "タグ・区分・状態は選ぶとすぐ絞り込まれます。メールアドレスを押すと履歴とタグを確認できます。",
-      actions: linkButton("/admin/readers/new?tab=csv", "CSV で取り込む", "upload", true) + linkButton("/admin/readers/new", "読者を追加", "user-plus"),
+      actions: linkButton(`${A()}/readers/new?tab=csv`, "CSV で取り込む", "upload", true) + linkButton(`${A()}/readers/new`, "読者を追加", "user-plus"),
     })}
 <form method="get" class="toolbar" role="search">
 <div class="search">${icon("search", 16)}<input type="search" name="q" value="${h(q)}" placeholder="メールアドレス・名前で検索" aria-label="メールアドレス・名前で検索"></div>
@@ -340,12 +341,12 @@ ${notice}
 <select name="status" aria-label="状態" onchange="this.form.submit()">${opt("", "状態：すべて", status)}${["pending", "active", "paused", "stopped", "unsubscribed"]
       .map((s) => opt(s, statusPill(s).replace(/<[^>]+>/g, ""), status))
       .join("")}</select>
-<button type="submit" class="sub">絞り込む</button>${filtered ? `<a class="btn sub" href="/admin/readers">${icon("x", 14)}クリア</a>` : ""}</form>
+<button type="submit" class="sub">絞り込む</button>${filtered ? `<a class="btn sub" href="${A()}/readers">${icon("x", 14)}クリア</a>` : ""}</form>
 ${rows.length ? "" : emptyState(filtered
       ? { icon: "search", title: "条件に合う読者はいません", text: "条件を変えるか、クリアしてください。" }
-      : { icon: "users", title: "まだ読者がいません", text: "フォームから登録があるか、既存のリストを CSV で取り込むと、ここに並びます。", action: linkButton("/admin/readers/new?tab=csv", "CSV で取り込む", "upload", true) + " " + linkButton("/admin/readers/new", "読者を追加", "user-plus") })}
-${rows.length ? `<form method="post" action="/admin/readers/bulk-tag" id="bulk">
-<input type="hidden" name="back" value="/admin/readers${h(qs(page))}">
+      : { icon: "users", title: "まだ読者がいません", text: "フォームから登録があるか、既存のリストを CSV で取り込むと、ここに並びます。", action: linkButton(`${A()}/readers/new?tab=csv`, "CSV で取り込む", "upload", true) + " " + linkButton(`${A()}/readers/new`, "読者を追加", "user-plus") })}
+${rows.length ? `<form method="post" action="${A()}/readers/bulk-tag" id="bulk">
+<input type="hidden" name="back" value="${A()}/readers${h(qs(page))}">
 <div class="bulk-bar"><span class="muted">選んだ読者に</span>
 <input type="text" name="tag" list="all-tags" placeholder="タグを選ぶか、新しく入力" maxlength="40" aria-label="タグ" required>
 <datalist id="all-tags">${tags.map((t) => `<option value="${h(t.name)}"></option>`).join("")}</datalist>
@@ -353,15 +354,15 @@ ${rows.length ? `<form method="post" action="/admin/readers/bulk-tag" id="bulk">
 <div class="wrap"><table><tr><th><input type="checkbox" aria-label="このページの全員を選ぶ" onclick="for(const x of document.querySelectorAll('#bulk input[name=ids]'))x.checked=this.checked"></th><th>メールアドレス</th><th>名前</th><th>状態</th><th>区分</th><th>スコア</th><th>タグ</th><th>登録日</th></tr>
 ${rows
   .map(
-    (r) => `<tr><td><input type="checkbox" name="ids" value="${h(r.id)}" aria-label="選ぶ"></td><td><span class="who">${avatar(r.display_name || r.address || "?")}<a href="/admin/readers/${h(r.id)}">${h(r.address ?? "（なし）")}</a></span></td><td>${h(r.display_name)}</td>
+    (r) => `<tr><td><input type="checkbox" name="ids" value="${h(r.id)}" aria-label="選ぶ"></td><td><span class="who">${avatar(r.display_name || r.address || "?")}<a href="${A()}/readers/${h(r.id)}">${h(r.address ?? "（なし）")}</a></span></td><td>${h(r.display_name)}</td>
 <td>${statusPill(r.status)}</td><td>${tierPill(r.tier)}</td><td>${h(Number(r.score).toFixed(1))}</td>
 <td>${r.tags.map((t) => `<span class="pill">${h(t)}</span>`).join("")}</td><td>${h(jst(r.created_at))}</td></tr>`,
   )
   .join("")}</table></div></form>` : ""}
-<div class="actions">${page > 1 ? `<a class="btn sub" href="/admin/readers${qs(page - 1)}">前へ</a>` : ""}${
-      rows.length === 50 ? `<a class="btn sub" href="/admin/readers${qs(page + 1)}">次へ</a>` : ""
+<div class="actions">${page > 1 ? `<a class="btn sub" href="${A()}/readers${qs(page - 1)}">前へ</a>` : ""}${
+      rows.length === 50 ? `<a class="btn sub" href="${A()}/readers${qs(page + 1)}">次へ</a>` : ""
     }<span class="muted">${page} ページ目</span></div>`;
-    return c.html(adminPage({ title: "読者", active: "/admin/readers", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "読者", active: `${A()}/readers`, body, flash: flashFrom(c) }));
   });
 
   app.get("/readers/:id", async (c) => {
@@ -378,7 +379,7 @@ ${rows
       attributes: Record<string, unknown>;
       created_at: Date;
     }>("SELECT * FROM contacts WHERE id::text = $1", [id]);
-    if (!r) return c.html(adminPage({ title: "読者", active: "/admin/readers", body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
+    if (!r) return c.html(adminPage({ title: "読者", active: `${A()}/readers`, body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
     const channels = await ctx.db.query<{ kind: string; address: string; status: string }>(
       "SELECT kind, address, status FROM channels WHERE contact_id = $1",
       [r.id],
@@ -418,7 +419,7 @@ ${rows
       delivered: "配達", open: "開封", click: "クリック", read: "読了", goal: "目標行動", reply: "返信", bounce: "バウンス",
       complaint: "苦情", unsubscribe: "配信停止", subscribe: "登録", resubscribe: "再登録",
     };
-    const body = `${pageHeader({ title: channels.find((x) => x.kind === "email")?.address ?? "読者", back: ["/admin/readers", "読者"] })}
+    const body = `${pageHeader({ title: channels.find((x) => x.kind === "email")?.address ?? "読者", back: [`${A()}/readers`, "読者"] })}
 <div class="grid">
   <div class="stat"><b>${statusPill(r.status)}</b><span>状態</span></div>
   <div class="stat"><b>${tierPill(r.tier)}</b><span>区分</span></div>
@@ -433,12 +434,12 @@ ${rows
 </div>
 ${b ? `<p class="muted">スコアの内訳（${h(latest!.day)}）：行動点 ${h(b.activityPoints?.toFixed(1))} → 活動 ${h(((b.activityTerm ?? 0) * 100).toFixed(0))}%、クリック率 ${h(((b.clickRateTerm ?? 0) * 100).toFixed(0))}%、読了率 ${h(((b.readRateTerm ?? 0) * 100).toFixed(0))}%（いずれも満点に対する割合）</p>` : `<p class="muted">スコアはまだ計算されていません（毎日 3 時に更新）。</p>`}
 <div class="actions">
-${r.status === "active" || r.status === "pending" || r.status === "paused" ? `<form method="post" action="/admin/readers/${h(r.id)}/unsubscribe" class="inline" onsubmit="return confirm('この読者を配信停止にしますか？')"><button class="danger" type="submit">配信停止にする</button></form>` : ""}
-${r.status === "paused" || r.status === "stopped" ? `<form method="post" action="/admin/readers/${h(r.id)}/resume" class="inline"><button class="sub" type="submit">配信を再開する</button></form>` : ""}
+${r.status === "active" || r.status === "pending" || r.status === "paused" ? `<form method="post" action="${A()}/readers/${h(r.id)}/unsubscribe" class="inline" onsubmit="return confirm('この読者を配信停止にしますか？')"><button class="danger" type="submit">配信停止にする</button></form>` : ""}
+${r.status === "paused" || r.status === "stopped" ? `<form method="post" action="${A()}/readers/${h(r.id)}/resume" class="inline"><button class="sub" type="submit">配信を再開する</button></form>` : ""}
 </div></div>
 <h2>タグ</h2><div class="card">
-${tags.map((t) => `<form method="post" action="/admin/readers/${h(r.id)}/tags/${h(t.id)}/delete" class="inline"><span class="pill">${h(t.name)}<button class="sub" style="border:0;padding:0 0 0 6px" title="外す">×</button></span></form>`).join("") || '<span class="muted">なし</span>'}
-<form method="post" action="/admin/readers/${h(r.id)}/tags"><label>付けるタグを選ぶ（押して選び、「付ける」）</label>
+${tags.map((t) => `<form method="post" action="${A()}/readers/${h(r.id)}/tags/${h(t.id)}/delete" class="inline"><span class="pill">${h(t.name)}<button class="sub" style="border:0;padding:0 0 0 6px" title="外す">×</button></span></form>`).join("") || '<span class="muted">なし</span>'}
+<form method="post" action="${A()}/readers/${h(r.id)}/tags"><label>付けるタグを選ぶ（押して選び、「付ける」）</label>
 ${tagPicker({ name: "tags", tags: allTags.filter((t) => !tags.some((x) => x.name === t.name)), selected: [], allowNew: "newTags", empty: "ほかのタグはまだありません" })}
 <div class="actions"><button class="sub" type="submit">${icon("tag", 16)}付ける</button></div></form></div>
 <h2>配信設定（読者が選んだもの）</h2><div class="card">
@@ -463,14 +464,14 @@ ${events
     (e) => `<tr><td>${h(jst(e.occurred_at))}</td><td>${h(EVENT[e.type] ?? e.type)}${e.machine ? ' <span class="pill">機械開封</span>' : ""}${e.bot_reason ? ` <span class="pill warn">ボット判定：${h(e.bot_reason)}</span>` : ""}</td><td class="muted">${h(typeof e.data?.url === "string" ? e.data.url : "")}</td></tr>`,
   )
   .join("")}</table></div>`;
-    return c.html(adminPage({ title: "読者", active: "/admin/readers", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "読者", active: `${A()}/readers`, body, flash: flashFrom(c) }));
   });
 
   app.post("/readers/:id/unsubscribe", async (c) => {
     const ctx = await getCtx();
     await unsubscribe(ctx, c.req.param("id"));
     await audit(ctx.db, "reader.unsubscribe", c.req.param("id"));
-    return back(c, `/admin/readers/${c.req.param("id")}`, "ok", "配信停止にしました");
+    return back(c, `${A()}/readers/${c.req.param("id")}`, "ok", "配信停止にしました");
   });
 
   app.post("/readers/:id/resume", async (c) => {
@@ -484,13 +485,13 @@ ${events
       [c.req.param("id")],
     );
     await audit(ctx.db, "reader.resume", c.req.param("id"));
-    return back(c, `/admin/readers/${c.req.param("id")}`, rows.length ? "ok" : "err", rows.length ? "配信を再開しました" : "この読者は再開できません（アドレスが不達・苦情・停止の状態です）");
+    return back(c, `${A()}/readers/${c.req.param("id")}`, rows.length ? "ok" : "err", rows.length ? "配信を再開しました" : "この読者は再開できません（アドレスが不達・苦情・停止の状態です）");
   });
 
   app.post("/readers/:id/tags", async (c) => {
     const ctx = await getCtx();
     const names = tagsFrom(await readForm(c), "tags", "newTags", "tag");
-    if (!names.length) return back(c, `/admin/readers/${c.req.param("id")}`, "err", "付けるタグを選ぶか、入力してください（40 文字以内）");
+    if (!names.length) return back(c, `${A()}/readers/${c.req.param("id")}`, "err", "付けるタグを選ぶか、入力してください（40 文字以内）");
     for (const name of names) {
       await ctx.db.query("INSERT INTO contact_tags (contact_id, tag_id, reason) VALUES ($1, $2, 'manual') ON CONFLICT DO NOTHING", [
         c.req.param("id"),
@@ -498,14 +499,14 @@ ${events
       ]);
     }
     await audit(ctx.db, "reader.tag_add", c.req.param("id"), { tags: names });
-    return back(c, `/admin/readers/${c.req.param("id")}`, "ok", `タグ「${names.join("」「")}」を付けました`);
+    return back(c, `${A()}/readers/${c.req.param("id")}`, "ok", `タグ「${names.join("」「")}」を付けました`);
   });
 
   // 読者一覧で選んだ人に、まとめてタグを付ける・外す
   app.post("/readers/bulk-tag", async (c) => {
     const ctx = await getCtx();
     const f = await readForm(c);
-    const backTo = one(f, "back").startsWith("/admin/readers") ? one(f, "back") : "/admin/readers";
+    const backTo = one(f, "back").startsWith(`${A()}/readers`) ? one(f, "back") : `${A()}/readers`;
     const ids = many(f, "ids").filter((x) => /^[0-9a-f-]{36}$/.test(x));
     const name = one(f, "tag");
     if (!ids.length) return back(c, backTo, "err", "読者を選んでください（左のチェック）");
@@ -532,7 +533,7 @@ ${events
     const ctx = await getCtx();
     await ctx.db.query("DELETE FROM contact_tags WHERE contact_id::text = $1 AND tag_id::text = $2", [c.req.param("id"), c.req.param("tagId")]);
     await audit(ctx.db, "reader.tag_remove", c.req.param("id"), { tagId: c.req.param("tagId") });
-    return back(c, `/admin/readers/${c.req.param("id")}`, "ok", "タグを外しました");
+    return back(c, `${A()}/readers/${c.req.param("id")}`, "ok", "タグを外しました");
   });
 
   // ---- 配信ログ ----
@@ -582,7 +583,7 @@ ${events
       const pg = o.page ?? 1;
       if (pg > 1) q.set("page", String(pg));
       const qs = q.toString();
-      return `/admin/logs/messages${qs ? `?${qs}` : ""}`;
+      return `${A()}/logs/messages${qs ? `?${qs}` : ""}`;
     };
     const filters = tabs(
       ["", ...STATUSES].map((st) => ({
@@ -613,11 +614,11 @@ ${rows
   .map(
     (r) => `<tr><td>${h(jst(r.sent_at ?? r.queued_at))}</td>
 <td><span class="kind">${h(KIND[r.kind] ?? r.kind)}</span>${h(r.title || "（件名なし）")}${r.origin && r.kind !== "broadcast" ? `<span class="sub-line">${h(r.origin)}</span>` : ""}</td>
-<td><a href="/admin/readers/${h(r.contact_id)}">${h(r.address)}</a></td>
+<td><a href="${A()}/readers/${h(r.contact_id)}">${h(r.address)}</a></td>
 <td>${statusPill(r.status)}${r.error || r.attempts > 1 ? `<span class="sub-line">${h(r.error ?? "")}${r.attempts > 1 ? `（${r.attempts} 回目）` : ""}</span>` : ""}</td></tr>`,
   )
   .join("")}</table></div>${pager}` : ""}`;
-    return c.html(adminPage({ title: "配信ログ", active: "/admin/logs", body }));
+    return c.html(adminPage({ title: "配信ログ", active: `${A()}/logs`, body }));
   });
 
   // ---- 置き換え文字 ----
@@ -632,16 +633,16 @@ ${rows
 ${vars
   .map(
     (v) => `<tr><td><code>%${h(v.key)}%</code></td><td style="white-space:pre-wrap">${h(v.value)}</td><td>${v.kind === "url" ? "URL" : "文字"}</td><td class="muted">${h(v.note)}</td>
-<td><form method="post" action="/admin/variables/${encodeURIComponent(v.key)}/delete" onsubmit="return confirm('削除しますか？使っているメールは送信できなくなります')"><button class="danger" type="submit">削除</button></form></td></tr>`,
+<td><form method="post" action="${A()}/variables/${encodeURIComponent(v.key)}/delete" onsubmit="return confirm('削除しますか？使っているメールは送信できなくなります')"><button class="danger" type="submit">削除</button></form></td></tr>`,
   )
   .join("")}</table></div>
-<h2>追加・更新</h2><form method="post" action="/admin/variables" class="card">
+<h2>追加・更新</h2><form method="post" action="${A()}/variables" class="card">
 <div class="row"><div><label>名前（%と%の間）</label><input type="text" name="key" required maxlength="40" placeholder="lp_url"></div>
 <div><label>種類</label><select name="kind"><option value="text">文字</option><option value="url">URL</option></select></div></div>
 <label>値</label><textarea name="value" style="min-height:90px" required></textarea>
 <label>メモ（任意）</label><input type="text" name="note" maxlength="100">
 <div class="actions"><button type="submit">保存する</button></div></form>`;
-    return c.html(adminPage({ title: "置き換え文字", active: "/admin/variables", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "置き換え文字", active: `${A()}/variables`, body, flash: flashFrom(c) }));
   });
 
   app.post("/variables", async (c) => {
@@ -649,16 +650,16 @@ ${vars
     const f = await readForm(c);
     const key = one(f, "key");
     const problem = validateCustomKey(key) ?? (await setCustomVariable(ctx.db, key, one(f, "value"), one(f, "kind") === "url" ? "url" : "text", one(f, "note") || undefined));
-    if (problem) return back(c, "/admin/variables", "err", problem);
+    if (problem) return back(c, `${A()}/variables`, "err", problem);
     await audit(ctx.db, "variable.set", key);
-    return back(c, "/admin/variables", "ok", `%${key}% を保存しました`);
+    return back(c, `${A()}/variables`, "ok", `%${key}% を保存しました`);
   });
 
   app.post("/variables/:key/delete", async (c) => {
     const ctx = await getCtx();
     await deleteCustomVariable(ctx.db, c.req.param("key"));
     await audit(ctx.db, "variable.delete", c.req.param("key"));
-    return back(c, "/admin/variables", "ok", "削除しました");
+    return back(c, `${A()}/variables`, "ok", "削除しました");
   });
 
   // ---- 設定 ----
@@ -669,7 +670,7 @@ ${vars
     const num = (name: string, value: number, label: string, step = "1") =>
       `<div><label>${label}</label><input type="number" name="${name}" value="${value}" step="${step}"></div>`;
     const body = `${pageHeader({ title: "設定", desc: "送信者の表示・法定表記・テスト送信先・スコアの基準を変えられます。" })}
-<form method="post" action="/admin/settings" class="card"><h2 style="margin-top:0">送信者の表示</h2>
+<form method="post" action="${A()}/settings" class="card"><h2 style="margin-top:0">送信者の表示</h2>
 <div class="row"><div><label>送信元アドレス</label><input type="email" name="fromAddress" value="${h(s.fromAddress)}" required></div>
 <div><label>受信箱に出る送信者名</label><input type="text" name="fromName" value="${h(s.fromName)}" maxlength="60"></div>
 <div><label>返信先（任意）</label><input type="email" name="replyTo" value="${h(s.replyTo)}"></div></div>
@@ -681,19 +682,19 @@ ${vars
 <div><label>テスト送信先（カンマ区切り。サンドボックス中は SES で検証済みのアドレスのみ）</label><input type="text" name="testRecipients" value="${h((s.testRecipients ?? []).join(", "))}"></div></div>
 <div class="actions"><button type="submit">保存する</button></div></form>
 
-<form method="post" action="/admin/settings/score" class="card"><h2 style="margin-top:0">読者スコア</h2>
+<form method="post" action="${A()}/settings/score" class="card"><h2 style="margin-top:0">読者スコア</h2>
 <p class="muted">数値はすべて初期値（仮置き）です。保存すると、次の毎日 3 時の再計算から反映されます。</p>
 <div class="row">${num("w_click", sc.weights.click, "クリックの点")}${num("w_read", sc.weights.read, "読了の点")}${num("w_goal", sc.weights.goal, "目標行動の点")}${num("w_humanOpen", sc.weights.humanOpen, "開封の点", "0.1")}${num("w_ignored", sc.weights.ignored, "未反応の点（負の値）", "0.1")}</div>
 <div class="row">${num("halfLifeDays", sc.halfLifeDays, "半減期（日）")}${num("t_hot", sc.tiers.hot, "熱心の下限")}${num("t_normal", sc.tiers.normal, "通常の下限")}${num("t_low", sc.tiers.low, "低下の下限")}${num("dormantNoResponseStreak", sc.dormantNoResponseStreak, "休眠とする連続未反応数")}</div>
 <div class="actions"><button type="submit">保存する</button></div></form>`;
-    return c.html(adminPage({ title: "設定", active: "/admin/settings", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "設定", active: `${A()}/settings`, body, flash: flashFrom(c) }));
   });
 
   app.post("/settings", async (c) => {
     const ctx = await getCtx();
     const f = await readForm(c);
     const httpsOrEmpty = (v: string) => v === "" || /^https:\/\//.test(v);
-    if (!httpsOrEmpty(one(f, "senderInfoUrl"))) return back(c, "/admin/settings", "err", "送信者情報ページの URL は https:// で始めてください");
+    if (!httpsOrEmpty(one(f, "senderInfoUrl"))) return back(c, `${A()}/settings`, "err", "送信者情報ページの URL は https:// で始めてください");
     const updates: Partial<AppSettings> = {
       fromAddress: one(f, "fromAddress"),
       fromName: one(f, "fromName"),
@@ -717,7 +718,7 @@ ${vars
     for (const k of ["replyTo", "senderInfoUrl", "senderAddress"] as const) if (!one(f, k)) delete ctx.settings[k];
     await refreshSettings(ctx);
     await audit(ctx.db, "settings.update");
-    return back(c, "/admin/settings", "ok", "保存しました");
+    return back(c, `${A()}/settings`, "ok", "保存しました");
   });
 
   app.post("/settings/score", async (c) => {
@@ -744,7 +745,7 @@ ${vars
       dormantNoResponseStreak: Math.max(1, Math.round(n("dormantNoResponseStreak", cur.dormantNoResponseStreak))),
     };
     if (!(next.tiers.hot > next.tiers.normal && next.tiers.normal > next.tiers.low && next.tiers.low > 0)) {
-      return back(c, "/admin/settings", "err", "区分の下限は 熱心 > 通常 > 低下 > 0 の順にしてください");
+      return back(c, `${A()}/settings`, "err", "区分の下限は 熱心 > 通常 > 低下 > 0 の順にしてください");
     }
     await ctx.db.query(
       "INSERT INTO score_settings (id, settings) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET settings = EXCLUDED.settings, updated_at = now()",
@@ -752,7 +753,7 @@ ${vars
     );
     await ctx.db.query("INSERT INTO score_settings_history (settings) VALUES ($1)", [JSON.stringify(next)]);
     await audit(ctx.db, "score_settings.update");
-    return back(c, "/admin/settings", "ok", "読者スコアの設定を保存しました");
+    return back(c, `${A()}/settings`, "ok", "読者スコアの設定を保存しました");
   });
 
   registerBroadcasts(app, getCtx);

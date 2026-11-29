@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import { buildFields, FIELD_TYPE_LABELS, FIELD_TYPES, NAME_FIELD_KEY, normalizeFields, type BodyFormat, type FieldType, type FormField, type Tier } from "@tsuzuri/core";
 import type { Hono } from "hono";
 import { linkUrl, url, type AppContext } from "../context.js";
@@ -77,7 +78,7 @@ function slugOrAuto(v: string, prefix: string): string {
 
 /** フォームの受付を切り替えるボタン */
 function formToggle(id: string, active: boolean, backTo: string): string {
-  return `<form method="post" action="/admin/forms/${h(id)}/active" class="inline"><input type="hidden" name="back" value="${h(backTo)}"><input type="hidden" name="active" value="${active ? "0" : "1"}">
+  return `<form method="post" action="${A()}/forms/${h(id)}/active" class="inline"><input type="hidden" name="back" value="${h(backTo)}"><input type="hidden" name="active" value="${active ? "0" : "1"}">
 <button type="submit" class="${active ? "sub" : ""}">${icon(active ? "power-off" : "power", 16)}${active ? "受付を止める" : "受付を始める"}</button></form>`;
 }
 
@@ -149,7 +150,7 @@ function cumulative(steps: { delay_days: number; send_time: string | null; delay
 
 function stepEditor(seqId: string, s: Partial<StepRow>, first: boolean, tags: { name: string; count: number }[]): string {
   const c = s.condition ?? null;
-  const action = s.id ? `/admin/sequences/${h(seqId)}/steps/${h(s.id)}` : `/admin/sequences/${h(seqId)}/steps`;
+  const action = s.id ? `${A()}/sequences/${h(seqId)}/steps/${h(s.id)}` : `${A()}/sequences/${h(seqId)}/steps`;
   return `<form method="post" action="${action}" class="card">
 ${timingFields(s, first)}
 <h2>メールの内容</h2>
@@ -207,24 +208,24 @@ function flowDiagram(o: {
 }): string {
   const entries = [
     ...o.forms.map(
-      (f) => `<a class="flow-chip" href="/admin/forms/${h(f.id)}">${icon("file-input", 14)}フォーム「${h(f.name)}」で登録 ${f.active ? '<span class="pill good">受付中</span>' : '<span class="pill">停止</span>'}</a>`,
+      (f) => `<a class="flow-chip" href="${A()}/forms/${h(f.id)}">${icon("file-input", 14)}フォーム「${h(f.name)}」で登録 ${f.active ? '<span class="pill good">受付中</span>' : '<span class="pill">停止</span>'}</a>`,
     ),
-    ...o.entryRules.map(([when]) => `<a class="flow-chip" href="/admin/automations">${icon("zap", 14)}${h(when)}</a>`),
+    ...o.entryRules.map(([when]) => `<a class="flow-chip" href="${A()}/automations">${icon("zap", 14)}${h(when)}</a>`),
   ];
   const arrow = `<div class="flow-arrow">${icon("arrow-down", 18)}</div>`;
   const approx = cumulative(o.steps);
   const steps = o.steps.map((st, i) => {
     const cond = st.condition ? `<div class="flow-cond">${icon("split", 14)}${h(describeCondition(st.condition))}の人だけ（それ以外は飛ばして次へ）</div>` : "";
-    const editUrl = `/admin/sequences/${h(o.seqId)}/steps/${h(st.id)}`;
+    const editUrl = `${A()}/sequences/${h(o.seqId)}/steps/${h(st.id)}`;
     return `${arrow}<div class="flow-time">${icon("clock", 14)}${h(describeTiming(st, i === 0))}<span class="muted">（${h(approx[i] ?? "")}）</span></div>
 <div class="flow-node"><span class="flow-num">${i + 1}</span><div class="flow-body"><a href="${editUrl}"><b>${h(st.subject || "（件名なし）")}</b></a>${st.body_format === "html" ? ' <span class="pill">HTML</span>' : ""}${cond}
-<small>送信 ${st.sent}・開封率 ${pct(st.opened, st.sent)}・クリック率 ${pct(st.clicked, st.sent)} ・ <a href="/admin/logs/mail/step/${h(st.id)}">${icon("chart-no-axes-column", 12)}レポート</a></small></div>
+<small>送信 ${st.sent}・開封率 ${pct(st.opened, st.sent)}・クリック率 ${pct(st.clicked, st.sent)} ・ <a href="${A()}/logs/mail/step/${h(st.id)}">${icon("chart-no-axes-column", 12)}レポート</a></small></div>
 <div class="flow-actions"><a class="btn sub" href="${editUrl}" title="編集">${icon("pencil", 14)}編集</a>
 <form method="post" action="${editUrl}/delete" onsubmit="return confirm('${i + 1} 通目「${h(st.subject || "")}」を削除しますか？')"><button class="sub icon-only" type="submit" title="削除" aria-label="削除">${icon("trash", 14)}</button></form></div></div>`;
   });
   const exits = [
     ...(o.doneTag ? [`<span class="flow-chip">${icon("tag", 14)}タグ「${h(o.doneTag)}」を付ける</span>`] : []),
-    ...o.exitRules.map(([when, then]) => `<a class="flow-chip" href="/admin/automations">${icon("zap", 14)}${h(when.replace(/^タグ「.*」が付いたとき$/, "そのタグで"))} → ${h(then)}</a>`),
+    ...o.exitRules.map(([when, then]) => `<a class="flow-chip" href="${A()}/automations">${icon("zap", 14)}${h(when.replace(/^タグ「.*」が付いたとき$/, "そのタグで"))} → ${h(then)}</a>`),
   ];
   return `<div class="flow">
 <div class="flow-end">${icon("log-in", 16)}<b>始まり</b><div class="flow-chips">${entries.join("") || '<span class="muted">まだ入口がありません（「登録フォーム」か自動化のルールで始まります）</span>'}</div></div>
@@ -250,7 +251,7 @@ export function registerContent(app: Hono, getCtx: () => Promise<AppContext>, _o
     const createDialog = modal({
       id: "new-seq",
       title: "新しいシナリオ",
-      body: `<form method="post" action="/admin/sequences">
+      body: `<form method="post" action="${A()}/sequences">
 <p class="muted" style="margin-top:0">シナリオを作ると、登録フォームも一緒にできます（フォームから登録した人に、このシナリオが届きます）。作ったあと、1 通目から追加していきます。</p><div class="row">
 <div><label>名前（例：SEO チェックリスト特典）</label><input type="text" name="name" required maxlength="80"></div>
 <div><label>識別名（任意。フォームの URL になります。英小文字・数字・ハイフン。空なら自動）</label><input type="text" name="slug" pattern="[a-z0-9][a-z0-9-]{1,40}"></div>${tagChoice(allTags)}${groupField(groups)}</div>
@@ -268,30 +269,30 @@ ${groupedList({
   items: rows,
   groups,
   head: "<th>名前</th><th>状態</th><th>種類</th><th>通数</th><th>進行中</th><th>完了</th>",
-  row: (r) => `<td><a href="/admin/sequences/${h(r.id)}">${h(r.name)}</a><div class="muted">${h(r.slug)}</div></td><td>${statusPill(r.status)}</td>
+  row: (r) => `<td><a href="${A()}/sequences/${h(r.id)}">${h(r.name)}</a><div class="muted">${h(r.slug)}</div></td><td>${statusPill(r.status)}</td>
 <td>${r.purpose === "reengage" ? "休眠者の再確認" : r.purpose === "product" ? "商品" : "通常"}</td><td>${r.steps}</td><td>${r.active}</td><td>${r.completed}</td>`,
 })}
 ${createDialog}`;
-    return c.html(adminPage({ title: "シナリオ", active: "/admin/sequences", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "シナリオ", active: `${A()}/sequences`, body, flash: flashFrom(c) }));
   });
 
   app.post("/sequences", async (c) => {
     const ctx = await getCtx();
     const f = await readForm(c);
     const slug = slugOrAuto(one(f, "slug"), "s");
-    if (!SLUG.test(slug)) return back(c, "/admin/sequences", "err", "識別名は英小文字・数字・ハイフンで 2〜41 文字にしてください");
+    if (!SLUG.test(slug)) return back(c, `${A()}/sequences`, "err", "識別名は英小文字・数字・ハイフンで 2〜41 文字にしてください");
     const name = one(f, "name") || slug;
     const groupId = await resolveGroupId(ctx, "sequence", one(f, "group_id"));
     const rows = await ctx.db.query<{ id: string }>(
       "INSERT INTO sequences (slug, name, status, group_id) VALUES ($1, $2, 'draft', $3) ON CONFLICT (slug) DO NOTHING RETURNING id",
       [slug, name, groupId ?? null],
     );
-    if (!rows[0]) return back(c, "/admin/sequences", "err", "同じ識別名のシナリオがあります");
+    if (!rows[0]) return back(c, `${A()}/sequences`, "err", "同じ識別名のシナリオがあります");
     await audit(ctx.db, "sequence.create", rows[0].id);
     const formId = await createPairedForm(ctx, rows[0].id, slug, name, f.tag_choice === undefined ? "__new__" : one(f, "tag_choice"));
     return back(
       c,
-      `/admin/sequences/${rows[0].id}`,
+      `${A()}/sequences/${rows[0].id}`,
       "ok",
       formId ? "シナリオと登録フォームを作りました。1 通目から追加してください" : "シナリオを作りました（同じ識別名のフォームがあったため、フォームは作っていません）",
     );
@@ -304,7 +305,7 @@ ${createDialog}`;
       "SELECT s.*, t.name AS done_tag FROM sequences s LEFT JOIN tags t ON t.id = s.done_tag_id WHERE s.id::text = $1",
       [id],
     );
-    if (!s) return c.html(adminPage({ title: "シナリオ", active: "/admin/sequences", body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
+    if (!s) return c.html(adminPage({ title: "シナリオ", active: `${A()}/sequences`, body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
     const steps = await ctx.db.query<StepRow & { sent: number; opened: number; clicked: number }>(
       `SELECT st.id, st.position, st.delay_days, st.send_time::text AS send_time, st.delay_minutes, st.condition, st.subject, st.body_format,
               (SELECT count(*) FROM messages m WHERE m.step_id = st.id AND m.sent_at IS NOT NULL)::int AS sent,
@@ -328,7 +329,7 @@ ${createDialog}`;
     const topics = await listTopics(ctx.db);
     const tags = await tagsWithCounts(ctx);
     const footers = await listFooters(ctx.db);
-    const here = `/admin/sequences/${s.id}`;
+    const here = `${A()}/sequences/${s.id}`;
     const tab = SEQ_TABS.some((t) => t.key === c.req.query("tab")) ? c.req.query("tab")! : "steps";
     const formCards = forms.length
       ? forms
@@ -336,10 +337,10 @@ ${createDialog}`;
             const formUrl = linkUrl(ctx, `/f/${fm.slug}`);
             return `<div class="pair"><div><b>${h(fm.name)}</b> ${fm.active ? '<span class="pill good">受付中</span>' : '<span class="pill">停止</span>'} <span class="muted">登録 ${fm.signups}</span>
 <div class="muted"><a href="${h(formUrl)}" target="_blank" rel="noopener">${h(formUrl)}</a></div></div>
-<div class="actions" style="margin:0">${formToggle(fm.id, fm.active, `${here}?tab=forms`)}${linkButton(`/admin/forms/${fm.id}`, "フォームを編集", "file-input", true)}</div></div>`;
+<div class="actions" style="margin:0">${formToggle(fm.id, fm.active, `${here}?tab=forms`)}${linkButton(`${A()}/forms/${fm.id}`, "フォームを編集", "file-input", true)}</div></div>`;
           })
           .join("")
-      : `<p class="muted" style="margin:0 0 8px">このシナリオを始めるフォームがありません。</p><form method="post" action="/admin/sequences/${h(s.id)}/form" class="inline"><button type="submit">${icon("plus", 16)}登録フォームを作る</button></form>`;
+      : `<p class="muted" style="margin:0 0 8px">このシナリオを始めるフォームがありません。</p><form method="post" action="${A()}/sequences/${h(s.id)}/form" class="inline"><button type="submit">${icon("plus", 16)}登録フォームを作る</button></form>`;
     const rules = await ctx.db.query<Rule>("SELECT * FROM automation_rules WHERE active");
     const names = await ruleNames(ctx);
     const flow = flowDiagram({
@@ -366,7 +367,7 @@ ${createDialog}`;
         : active && steps.length === 0
           ? `<br><span class="muted">${icon("triangle-exclamation-point", 14)} まだ通がありません。「ステップを追加」から 1 通目を作ってください。</span>`
           : "";
-    const toggle = `<form method="post" action="/admin/sequences/${h(s.id)}/status" class="inline"><input type="hidden" name="status" value="${active ? "draft" : "active"}">
+    const toggle = `<form method="post" action="${A()}/sequences/${h(s.id)}/status" class="inline"><input type="hidden" name="status" value="${active ? "draft" : "active"}">
 <button type="submit" class="${active ? "sub" : ""}"${!active && steps.length === 0 ? " disabled title=\"先に 1 通目を作ってください\"" : ""}>${icon(active ? "pause" : "send", 16)}${active ? "配信を止める（下書きに戻す）" : "配信を始める"}</button></form>`;
 
     const nav = SEQ_TABS.map(
@@ -426,7 +427,7 @@ ${senderFieldsHtml(ctx, s, true)}`,
     const delDialog = modal({
       id: "del-seq",
       title: "シナリオを削除",
-      body: `<form method="post" action="/admin/sequences/${h(s.id)}/delete">
+      body: `<form method="post" action="${A()}/sequences/${h(s.id)}/delete">
 <p style="margin-top:0">「${h(s.name)}」を削除します。元に戻せません。</p>
 <ul class="impact">
 <li>進行中の読者 ${impact?.active ?? 0} 人への配信は止まります${impact?.queued ? `（送信待ち ${impact.queued} 通は送りません）` : ""}。</li>
@@ -441,11 +442,11 @@ ${
 }
 <div class="actions"><button type="button" class="sub" data-close>やめる</button><button type="submit" class="danger">${icon("trash", 14)}削除する</button></div></form>`,
     });
-    const body = `${pageHeader({ title: s.name, badge: ` ${statusPill(s.status)}`, back: ["/admin/sequences", "シナリオ"] })}${delDialog}
+    const body = `${pageHeader({ title: s.name, badge: ` ${statusPill(s.status)}`, back: [`${A()}/sequences`, "シナリオ"] })}${delDialog}
 <section class="card status-bar"><div>${statusText}${warn}</div>${s.status === "archived" ? "" : toggle}</section>
 <div class="fedit"><nav class="fnav" aria-label="シナリオの設定">${nav}</nav>
 <div>${stepsPanel}${analyticsSection}${formsPanel}
-<form method="post" action="/admin/sequences/${h(s.id)}" id="seq-settings"><input type="hidden" name="tab" value="${h(tab)}" id="tab-input">
+<form method="post" action="${A()}/sequences/${h(s.id)}" id="seq-settings"><input type="hidden" name="tab" value="${h(tab)}" id="tab-input">
 ${settingsPanel}${senderPanel}
 <div class="fsave"${tab === "settings" || tab === "sender" ? "" : " hidden"}><button type="submit">保存する</button> <span class="muted">「基本設定」と「送信者」をまとめて保存します。</span></div>
 </form></div></div>
@@ -455,7 +456,7 @@ function show(k){tabs.forEach(function(s){s.hidden=s.dataset.tab!==k});nav.forEa
 nav.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();show(a.dataset.tab)})});
 document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener('click',function(){var d=document.getElementById(a.dataset.open);if(d){d.open=true;setTimeout(function(){d.scrollIntoView({behavior:'smooth',block:'start'})},0)}})});
 })();</script>`;
-    return c.html(adminPage({ title: "シナリオ", active: "/admin/sequences", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "シナリオ", active: `${A()}/sequences`, body, flash: flashFrom(c) }));
   });
 
   app.post("/sequences/:id/status", async (c) => {
@@ -464,12 +465,12 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
     const status = one(await readForm(c), "status") === "active" ? "active" : "draft";
     if (status === "active") {
       const [n] = await ctx.db.query<{ n: number }>("SELECT count(*)::int AS n FROM sequence_steps WHERE sequence_id::text = $1", [id]);
-      if (!n?.n) return back(c, `/admin/sequences/${id}`, "err", "先に 1 通目を作ってください");
+      if (!n?.n) return back(c, `${A()}/sequences/${id}`, "err", "先に 1 通目を作ってください");
     }
     const rows = await ctx.db.query("UPDATE sequences SET status = $2, updated_at = now() WHERE id::text = $1 AND status <> 'archived' RETURNING id", [id, status]);
-    if (rows.length === 0) return back(c, `/admin/sequences/${id}`, "err", "シナリオが見つからないか、アーカイブ済みです");
+    if (rows.length === 0) return back(c, `${A()}/sequences/${id}`, "err", "シナリオが見つからないか、アーカイブ済みです");
     await audit(ctx.db, "sequence.update", id, { status });
-    return back(c, `/admin/sequences/${id}`, "ok", status === "active" ? "配信を始めました。登録した人に届き始めます" : "配信を止めました（下書きに戻しました）");
+    return back(c, `${A()}/sequences/${id}`, "ok", status === "active" ? "配信を始めました。登録した人に届き始めます" : "配信を止めました（下書きに戻しました）");
   });
 
   app.post("/sequences/:id", async (c) => {
@@ -480,7 +481,7 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
     const done = one(f, "done_tag");
     const purpose = ["normal", "reengage", "product"].includes(one(f, "purpose")) ? one(f, "purpose") : one(f, "reengage") === "1" ? "reengage" : "normal";
     const sender = readSenderFields(ctx, f);
-    if ("error" in sender) return back(c, `/admin/sequences/${id}?tab=sender`, "err", sender.error);
+    if ("error" in sender) return back(c, `${A()}/sequences/${id}?tab=sender`, "err", sender.error);
     await ctx.db.query(
       `UPDATE sequences SET name = $2, status = $3, done_tag_id = $4, allow_reentry = $5, purpose = $6, topic_id = $7, footer_id = $8,
               from_name = $9, from_address = $10, reply_to = $11, updated_at = now() WHERE id::text = $1`,
@@ -500,7 +501,7 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
     );
     await audit(ctx.db, "sequence.update", id, { status });
     const tab = SEQ_TABS.some((t) => t.key === one(f, "tab")) ? one(f, "tab") : "settings";
-    return back(c, `/admin/sequences/${id}?tab=${tab}`, "ok", "保存しました");
+    return back(c, `${A()}/sequences/${id}?tab=${tab}`, "ok", "保存しました");
   });
 
   app.post("/sequences/:id/delete", async (c) => {
@@ -508,9 +509,9 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
     const id = c.req.param("id");
     const withForms = one(await readForm(c), "with_forms") === "1";
     const ok = await deleteSequence(ctx, id, withForms);
-    if (!ok) return back(c, "/admin/sequences", "err", "シナリオが見つかりません");
+    if (!ok) return back(c, `${A()}/sequences`, "err", "シナリオが見つかりません");
     await audit(ctx.db, "sequence.delete", id, { withForms });
-    return back(c, "/admin/sequences", "ok", withForms ? "シナリオとフォームを削除しました" : "シナリオを削除しました");
+    return back(c, `${A()}/sequences`, "ok", withForms ? "シナリオとフォームを削除しました" : "シナリオを削除しました");
   });
 
   app.post("/sequences/:id/form", async (c) => {
@@ -519,7 +520,7 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
     const [s] = await ctx.db.query<{ slug: string; name: string }>("SELECT slug, name FROM sequences WHERE id::text = $1", [id]);
     if (!s) return c.text("not found", 404);
     const formId = (await createPairedForm(ctx, id, s.slug, s.name)) ?? (await createPairedForm(ctx, id, slugOrAuto("", "f"), s.name));
-    return back(c, `/admin/sequences/${id}`, formId ? "ok" : "err", formId ? "登録フォームを作りました" : "フォームを作れませんでした");
+    return back(c, `${A()}/sequences/${id}`, formId ? "ok" : "err", formId ? "登録フォームを作りました" : "フォームを作れませんでした");
   });
 
   const saveStep = async (ctx: AppContext, seqId: string, f: Form, stepId?: string): Promise<string | undefined> => {
@@ -566,9 +567,9 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
     const ctx = await getCtx();
     const id = c.req.param("id");
     const err = await saveStep(ctx, id, await readForm(c));
-    if (err) return back(c, `/admin/sequences/${id}`, "err", err);
+    if (err) return back(c, `${A()}/sequences/${id}`, "err", err);
     await audit(ctx.db, "step.create", id);
-    return back(c, `/admin/sequences/${id}`, "ok", "ステップを追加しました");
+    return back(c, `${A()}/sequences/${id}`, "ok", "ステップを追加しました");
   });
 
   app.get("/sequences/:id/steps/:stepId", async (c) => {
@@ -578,20 +579,20 @@ document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener(
       "SELECT id, position, delay_days, send_time::text AS send_time, delay_minutes, condition, subject, body_markdown, body_format, position = (SELECT min(position) FROM sequence_steps x WHERE x.sequence_id = sequence_steps.sequence_id) AS is_first FROM sequence_steps WHERE id::text = $1 AND sequence_id::text = $2",
       [stepId, id],
     );
-    if (!st) return c.html(adminPage({ title: "シナリオ", active: "/admin/sequences", body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
+    if (!st) return c.html(adminPage({ title: "シナリオ", active: `${A()}/sequences`, body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
     const [seqFooter] = await ctx.db.query<{ footer_id: string | null }>("SELECT footer_id FROM sequences WHERE id::text = $1", [id]);
-    const body = `${pageHeader({ title: `${st.position} 通目`, back: [`/admin/sequences/${id}`, "シナリオに戻る"] })}
+    const body = `${pageHeader({ title: `${st.position} 通目`, back: [`${A()}/sequences/${id}`, "シナリオに戻る"] })}
 ${stepEditor(id, st, st.is_first, await tagsWithCounts(ctx))}
-<div class="actions"><form method="post" action="/admin/sequences/${h(id)}/steps/${h(st.id)}/test" class="inline"><button class="sub" type="submit">テスト送信（${(ctx.settings.testRecipients ?? []).length} 件の宛先）</button></form></div>
+<div class="actions"><form method="post" action="${A()}/sequences/${h(id)}/steps/${h(st.id)}/test" class="inline"><button class="sub" type="submit">テスト送信（${(ctx.settings.testRecipients ?? []).length} 件の宛先）</button></form></div>
 <h2>プレビュー（サンプルの読者「山田」さん宛て）</h2><iframe class="preview" sandbox srcdoc="${h((await renderSample(ctx, st.subject ?? "", st.body_markdown, st.body_format, seqFooter?.footer_id)).html)}"></iframe>`;
-    return c.html(adminPage({ title: "シナリオ", active: "/admin/sequences", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "シナリオ", active: `${A()}/sequences`, body, flash: flashFrom(c) }));
   });
 
   app.post("/sequences/:id/steps/:stepId", async (c) => {
     const ctx = await getCtx();
     const { id, stepId } = c.req.param();
     const err = await saveStep(ctx, id, await readForm(c), stepId);
-    const path = `/admin/sequences/${id}/steps/${stepId}`;
+    const path = `${A()}/sequences/${id}/steps/${stepId}`;
     if (err) return back(c, path, "err", err);
     await audit(ctx.db, "step.update", stepId);
     return back(c, path, "ok", "保存しました");
@@ -615,7 +616,7 @@ ${stepEditor(id, st, st.is_first, await tagsWithCounts(ctx))}
          FROM sequence_steps st JOIN sequences s ON s.id = st.sequence_id WHERE st.id::text = $1`,
       [stepId],
     );
-    const path = `/admin/sequences/${id}/steps/${stepId}`;
+    const path = `${A()}/sequences/${id}/steps/${stepId}`;
     if (!st) return c.text("not found", 404);
     try {
       const n = await sendTest(ctx, st.subject ?? "", st.body_markdown, st.body_format, st.footer_id, st);
@@ -636,7 +637,7 @@ ${stepEditor(id, st, st.is_first, await tagsWithCounts(ctx))}
     );
     await ctx.db.query("DELETE FROM sequence_steps WHERE id::text = $1 AND sequence_id::text = $2", [stepId, id]);
     await audit(ctx.db, "step.delete", stepId);
-    return back(c, `/admin/sequences/${id}`, "ok", "削除しました");
+    return back(c, `${A()}/sequences/${id}`, "ok", "削除しました");
   });
 
   // ---- フォーム ----
@@ -658,30 +659,30 @@ ${groupedList({
   items: rows,
   groups,
   head: '<th>名前</th><th>受付</th><th>登録の確認</th><th class="col-wide">始めるシナリオ</th><th>登録</th><th>確定</th><th>確定率</th><th class="col-act"></th>',
-  row: (r) => `<td><a href="/admin/forms/${h(r.id)}">${h(r.name)}</a><div class="muted">${h(r.slug)}</div></td><td>${r.active ? '<span class="pill good">受付中</span>' : '<span class="pill">停止</span>'}</td>
-<td>${r.double_optin ? "ダブル" : "シングル"}</td><td>${h(r.sequence ?? "なし（メルマガのみ）")}</td><td>${r.signups}</td><td>${r.confirmed}</td><td>${pct(r.confirmed, r.signups)}</td><td>${formToggle(r.id, r.active, "/admin/forms")}</td>`,
+  row: (r) => `<td><a href="${A()}/forms/${h(r.id)}">${h(r.name)}</a><div class="muted">${h(r.slug)}</div></td><td>${r.active ? '<span class="pill good">受付中</span>' : '<span class="pill">停止</span>'}</td>
+<td>${r.double_optin ? "ダブル" : "シングル"}</td><td>${h(r.sequence ?? "なし（メルマガのみ）")}</td><td>${r.signups}</td><td>${r.confirmed}</td><td>${pct(r.confirmed, r.signups)}</td><td>${formToggle(r.id, r.active, `${A()}/forms`)}</td>`,
 })}
-<h2>メルマガだけのフォームを作る</h2><form method="post" action="/admin/forms" class="card"><p class="muted" style="margin:0">ステップメールなしで、メルマガの読者だけを集めるフォームです。特典つきのキャンペーンは「シナリオ」から作ると、フォームも一緒にできます。</p><div class="row">
+<h2>メルマガだけのフォームを作る</h2><form method="post" action="${A()}/forms" class="card"><p class="muted" style="margin:0">ステップメールなしで、メルマガの読者だけを集めるフォームです。特典つきのキャンペーンは「シナリオ」から作ると、フォームも一緒にできます。</p><div class="row">
 <div><label>名前</label><input type="text" name="name" required maxlength="80"></div>
 <div><label>識別名（任意。URL に使います。英小文字・数字・ハイフン。空なら自動）</label><input type="text" name="slug" pattern="[a-z0-9][a-z0-9-]{1,40}"></div>${tagChoice(allTags)}${groupField(groups)}</div>
 <div class="actions"><button type="submit">作る</button></div></form>`;
-    return c.html(adminPage({ title: "フォーム", active: "/admin/forms", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "フォーム", active: `${A()}/forms`, body, flash: flashFrom(c) }));
   });
 
   app.post("/forms", async (c) => {
     const ctx = await getCtx();
     const f = await readForm(c);
     const slug = slugOrAuto(one(f, "slug"), "f");
-    if (!SLUG.test(slug)) return back(c, "/admin/forms", "err", "識別名は英小文字・数字・ハイフンで 2〜41 文字にしてください");
+    if (!SLUG.test(slug)) return back(c, `${A()}/forms`, "err", "識別名は英小文字・数字・ハイフンで 2〜41 文字にしてください");
     const tagId = await resolveTagChoice(ctx, f.tag_choice === undefined ? "__new__" : one(f, "tag_choice"), one(f, "name") || slug);
     const groupId = await resolveGroupId(ctx, "form", one(f, "group_id"));
     const rows = await ctx.db.query<{ id: string }>(
       "INSERT INTO forms (slug, name, tag_id, consent_text_version, active, double_optin, group_id) VALUES ($1, $2, $3, 'v1', false, false, $4) ON CONFLICT (slug) DO NOTHING RETURNING id",
       [slug, one(f, "name") || slug, tagId, groupId ?? null],
     );
-    if (!rows[0]) return back(c, "/admin/forms", "err", "同じ識別名のフォームがあります");
+    if (!rows[0]) return back(c, `${A()}/forms`, "err", "同じ識別名のフォームがあります");
     await audit(ctx.db, "form.create", rows[0].id);
-    return back(c, `/admin/forms/${rows[0].id}`, "ok", "作りました（まだ受付は停止中です）。内容を整えてから「受付を始める」を押してください");
+    return back(c, `${A()}/forms/${rows[0].id}`, "ok", "作りました（まだ受付は停止中です）。内容を整えてから「受付を始める」を押してください");
   });
 
   app.get("/forms/:id", async (c) => {
@@ -712,7 +713,7 @@ ${groupedList({
       accept_until: string | null;
       double_optin: boolean;
     }>("SELECT f.*, t.name AS tag FROM forms f LEFT JOIN tags t ON t.id = f.tag_id WHERE f.id::text = $1", [c.req.param("id")]);
-    if (!f) return c.html(adminPage({ title: "フォーム", active: "/admin/forms", body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
+    if (!f) return c.html(adminPage({ title: "フォーム", active: `${A()}/forms`, body: `${emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" })}` }), 404);
     const seqs = await ctx.db.query<{ id: string; name: string; status: string }>("SELECT id, name, status FROM sequences WHERE purpose = 'normal' ORDER BY created_at");
     const formUrl = linkUrl(ctx, `/f/${f.slug}`);
     // フォームタグの送信先はアプリへ直接（POST を転送させないため）
@@ -722,7 +723,7 @@ ${groupedList({
     const linked = seqs.find((x) => x.id === f.sequence_id);
     const seqWarn =
       linked && linked.status !== "active"
-        ? `<br><span class="muted">${icon("triangle-exclamation-point", 14)} 始めるシナリオ「<a href="/admin/sequences/${h(linked.id)}">${h(linked.name)}</a>」が有効になっていないため、登録してもステップメールは届きません。</span>`
+        ? `<br><span class="muted">${icon("triangle-exclamation-point", 14)} 始めるシナリオ「<a href="${A()}/sequences/${h(linked.id)}">${h(linked.name)}</a>」が有効になっていないため、登録してもステップメールは届きません。</span>`
         : "";
     const now = ctx.now();
     const notYet = f.accept_from && new Date(f.accept_from) > now;
@@ -740,7 +741,7 @@ ${groupedList({
 <label>フォームタグ（この経路として数えます）</label><div class="copy-row top"><textarea readonly id="route-tag-${i}" style="min-height:120px;font-family:var(--font-mono);font-size:12px">${h(embedSnippet({ action: formAction, buttonLabel: f.button_label, fields, route: r.code }))}</textarea><button type="button" class="sub" data-copy="route-tag-${i}">${icon("copy", 16)}コピー</button></div></div></details>`,
           )
           .join("")
-      : `<p class="muted" style="margin:0">まだ経路がありません。<a href="/admin/routes">登録経路</a>で「X プロフィール」などを作ると、ここに経路ごとの URL とタグが出ます。</p>`;
+      : `<p class="muted" style="margin:0">まだ経路がありません。<a href="${A()}/routes">登録経路</a>で「X プロフィール」などを作ると、ここに経路ごとの URL とタグが出ます。</p>`;
     const preview = formPage({
       action: formUrl,
       title: f.page_title ?? f.name,
@@ -828,7 +829,7 @@ ${f.double_optin ? "" : `<p class="flash">${icon("info", 16)}このフォーム�
 <label>フォームのページ</label><div class="copy-row"><input type="text" readonly value="${h(formUrl)}" id="form-url"><button type="button" class="sub" data-copy="form-url">${icon("copy", 16)}コピー</button><a class="btn sub" href="${h(formUrl)}" target="_blank" rel="noopener">${icon("external-link", 16)}開く</a></div>
 <label>他のページに貼るフォームタグ（HTML に貼り付け）</label><div class="copy-row top"><textarea readonly id="form-tag" style="min-height:170px;font-family:var(--font-mono);font-size:12px">${h(snippet)}</textarea><button type="button" class="sub" data-copy="form-tag">${icon("copy", 16)}コピー</button></div>
 <p class="muted">入力項目を変えたら、貼ってあるタグも貼り直してください。</p>
-<h2>登録経路ごとの URL・タグ</h2><p class="muted" style="margin:0 0 4px">どこから登録したかを数えたいときは、場所ごとにこちらを貼ります（<a href="/admin/routes">登録経路</a>で結果を見られます）。</p>
+<h2>登録経路ごとの URL・タグ</h2><p class="muted" style="margin:0 0 4px">どこから登録したかを数えたいときは、場所ごとにこちらを貼ります（<a href="${A()}/routes">登録経路</a>で結果を見られます）。</p>
 ${routeList}
 <label>フォームのページのプレビュー（保存した内容）</label><iframe class="preview" sandbox srcdoc="${h(preview)}" style="height:520px"></iframe>`,
     );
@@ -837,7 +838,7 @@ ${routeList}
     const delDialog = modal({
       id: "del-form",
       title: "フォームを削除",
-      body: `<form method="post" action="/admin/forms/${h(f.id)}/delete">
+      body: `<form method="post" action="${A()}/forms/${h(f.id)}/delete">
 <p style="margin-top:0">「${h(f.name)}」を削除します。元に戻せません。</p>
 <ul class="impact">
 <li>このフォームの URL と、他のページに貼ったフォームタグは使えなくなります。</li>
@@ -847,7 +848,7 @@ ${impact?.rules.length ? `<li>このフォームを使う自動化のルール $
 </ul>
 <div class="actions"><button type="button" class="sub" data-close>やめる</button><button type="submit" class="danger">${icon("trash", 14)}削除する</button></div></form>`,
     });
-    const body = `${pageHeader({ title: f.name, badge: ` ${f.active ? '<span class="pill good">受付中</span>' : '<span class="pill">停止</span>'}`, back: ["/admin/forms", "フォーム"] })}${delDialog}
+    const body = `${pageHeader({ title: f.name, badge: ` ${f.active ? '<span class="pill good">受付中</span>' : '<span class="pill">停止</span>'}`, back: [`${A()}/forms`, "フォーム"] })}${delDialog}
 <style>
 .fields-table{min-width:700px;table-layout:fixed}
 .fields-table td,.fields-table th{white-space:normal;vertical-align:top;padding:var(--space-2)}
@@ -859,9 +860,9 @@ ${impact?.rules.length ? `<li>このフォームを使う自動化のルール $
 .copy-row{display:flex;gap:var(--space-2);align-items:center}.copy-row.top{align-items:flex-start}
 .copy-row input,.copy-row textarea{flex:1}
 </style>
-<section class="card status-bar"><div>${f.active ? '<span class="pill good">受付中</span> フォームから登録できます。' : '<span class="pill">停止</span> いまはフォームから登録できません（ページを開くと「受付を終了しました」と表示）。'}${seqWarn}${windowNote}</div>${formToggle(f.id, f.active, `/admin/forms/${f.id}`)}</section>
+<section class="card status-bar"><div>${f.active ? '<span class="pill good">受付中</span> フォームから登録できます。' : '<span class="pill">停止</span> いまはフォームから登録できません（ページを開くと「受付を終了しました」と表示）。'}${seqWarn}${windowNote}</div>${formToggle(f.id, f.active, `${A()}/forms/${f.id}`)}</section>
 <div class="fedit"><nav class="fnav" aria-label="フォームの設定">${nav}</nav>
-<div><form method="post" action="/admin/forms/${h(f.id)}" id="form-edit">
+<div><form method="post" action="${A()}/forms/${h(f.id)}" id="form-edit">
 <input type="hidden" name="active" value="${f.active ? "1" : "0"}"><input type="hidden" name="tab" value="${h(tab)}" id="tab-input">
 ${basic}${fieldsPanel}${look}${after}${confirmPanel}
 <div class="fsave"${tab === "embed" ? " hidden" : ""}><button type="submit">保存する</button> <span class="muted">すべての区分の変更をまとめて保存します。</span></div>
@@ -880,7 +881,7 @@ rows.addEventListener('dragend',function(){if(drag)drag.classList.remove('draggi
 rows.addEventListener('dragover',function(e){if(!drag)return;e.preventDefault();var tr=e.target.closest('tr');if(!tr||tr===drag)return;var r=tr.getBoundingClientRect();rows.insertBefore(drag,(e.clientY-r.top)>r.height/2?tr.nextSibling:tr)});
 document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var el=document.getElementById(b.dataset.copy);el.select();(navigator.clipboard?navigator.clipboard.writeText(el.value):Promise.reject()).catch(function(){document.execCommand('copy')}).finally(function(){var t=b.lastChild.textContent;b.lastChild.textContent='コピーしました';setTimeout(function(){b.lastChild.textContent=t},1500)})})});
 })();</script>`;
-    return c.html(adminPage({ title: "フォーム", active: "/admin/forms", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "フォーム", active: `${A()}/forms`, body, flash: flashFrom(c) }));
   });
 
   app.post("/forms/:id", async (c) => {
@@ -888,7 +889,7 @@ document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener(
     const id = c.req.param("id");
     const f = await readForm(c);
     const tab = FORM_TABS.some((t) => t.key === one(f, "tab")) ? one(f, "tab") : "basic";
-    const path = `/admin/forms/${id}?tab=${tab}`;
+    const path = `${A()}/forms/${id}?tab=${tab}`;
     const httpsOrNull = (k: string): string | null | false => {
       const v = one(f, k);
       if (!v) return null;
@@ -966,9 +967,9 @@ document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener(
     const ctx = await getCtx();
     const id = c.req.param("id");
     const ok = await deleteForm(ctx, id);
-    if (!ok) return back(c, "/admin/forms", "err", "フォームが見つかりません");
+    if (!ok) return back(c, `${A()}/forms`, "err", "フォームが見つかりません");
     await audit(ctx.db, "form.delete", id);
-    return back(c, "/admin/forms", "ok", "フォームを削除しました");
+    return back(c, `${A()}/forms`, "ok", "フォームを削除しました");
   });
 
   app.post("/forms/:id/active", async (c) => {
@@ -976,7 +977,7 @@ document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener(
     const id = c.req.param("id");
     const f = await readForm(c);
     const active = one(f, "active") === "1";
-    const backTo = one(f, "back").startsWith("/admin/") ? one(f, "back") : `/admin/forms/${id}`;
+    const backTo = one(f, "back").startsWith(`${A()}/`) ? one(f, "back") : `${A()}/forms/${id}`;
     const [row] = await ctx.db.query<{ sequence_status: string | null }>(
       `UPDATE forms SET active = $2 WHERE id::text = $1
        RETURNING (SELECT status FROM sequences WHERE id = forms.sequence_id) AS sequence_status`,

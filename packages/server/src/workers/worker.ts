@@ -17,6 +17,7 @@ import { loadSettings, refreshSettings, settingsFromEnv, type AppContext } from 
 import { pgDb, type Db } from "../db.js";
 import { requireAccess } from "../http/access.js";
 import { createApp } from "../http/app.js";
+import { setAdminBase } from "../admin/paths.js";
 import { cloudflareClientIp, type RateLimiter } from "../http/ratelimit.js";
 import { AwsHttp, SesHttpProvider, sesHttpIdentityStatus, SqsHttp } from "../providers/aws-http.js";
 import { ConsoleProvider } from "../providers/console.js";
@@ -78,6 +79,8 @@ export interface Env {
   /** Cloudflare Access：例 example.cloudflareaccess.com と、アプリケーションの AUD タグ */
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
+  /** 管理画面のパス（既定 /admin）。pnpm tsuzuri admin:path で推測されにくいものを作る */
+  ADMIN_PATH?: string;
   /** "off" でパスワード＋認証アプリのログインを止める（パスキーだけ） */
   ADMIN_PASSWORD_LOGIN?: string;
   BACKUP_KEEP_DAYS?: string;
@@ -226,6 +229,8 @@ export function createWorker(deps: WorkerDeps = {}) {
   let app: Hono | undefined;
 
   const buildApp = (env: Env): Hono => {
+    // 管理画面のパス（ADMIN_PATH）。Cloudflare Access はこのパスにかける
+    setAdminBase(env.ADMIN_PATH);
     const surfaces = new Set((env.SURFACES ?? "public,admin").split(",").map((s) => s.trim()));
     const limiter = limiterFor(env);
     const cors = (env.CORS_ORIGINS ?? "")

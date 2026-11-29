@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import type { Hono } from "hono";
 import type { AppContext } from "../context.js";
 import { backupDay, backupToR2, bundleStream, listBackups } from "../services/cloud-backup.js";
@@ -19,7 +20,7 @@ export function registerBackups(app: Hono, getCtx: () => Promise<AppContext>): v
     if (!ctx.backups) {
       const body = `${pageHeader({ title: "バックアップ", desc: "毎晩 3 時に、データベースの中身を暗号化して Cloudflare R2 に置きます。" })}
 ${emptyState({ icon: "database-backup", title: "バックアップの置き場所が設定されていません", text: "Cloudflare 版では wrangler.jsonc の r2_buckets に BACKUPS を入れます（docs/cloudflare.md）。VPS 版は BACKUP_DIR を使います。" })}`;
-      return c.html(adminPage({ title: "バックアップ", active: "/admin/backups", body, flash: flashFrom(c) }));
+      return c.html(adminPage({ title: "バックアップ", active: `${A()}/backups`, body, flash: flashFrom(c) }));
     }
     const days = await listBackups(ctx.backups.bucket);
     const total = days.reduce((n, d) => n + d.bytes, 0);
@@ -29,7 +30,7 @@ ${emptyState({ icon: "database-backup", title: "バックアップの置き場�
     const rows = days
       .map(
         (d) => `<tr><td>${h(d.day)}</td><td>${size(d.bytes)}</td><td>${d.files}</td><td>${d.complete ? '<span class="pill good">完了</span>' : '<span class="pill warn">途中</span>'}</td>
-<td>${d.complete ? `<a class="btn sub" href="/admin/backups/${h(d.day)}.tzb">${icon("download", 14)}ダウンロード</a>` : ""}</td></tr>`,
+<td>${d.complete ? `<a class="btn sub" href="${A()}/backups/${h(d.day)}.tzb">${icon("download", 14)}ダウンロード</a>` : ""}</td></tr>`,
       )
       .join("");
     const body = `${pageHeader({ title: "バックアップ", desc: "毎晩 3 時（日本時間）に、全部の表を暗号化して Cloudflare R2 に置きます。保存期間を過ぎた分は自動で消えます。" })}
@@ -51,8 +52,8 @@ ${kpiCard({
 <li>手元で、復元先の DB を <code>DATABASE_URL</code> に、暗号化キーを <code>BACKUP_ENCRYPTION_KEY</code> に入れて <code>pnpm tsuzuri backup:restore &lt;ファイル&gt; --yes</code></li>
 <li>配信停止リンクなどを使い続けるため、TOKEN_SECRET は元と同じにしておく</li></ol></section>
 ${days.length ? `<div class="wrap"><table><tr><th>日付</th><th>大きさ</th><th>ファイル数</th><th>状態</th><th></th></tr>${rows}</table></div>` : emptyState({ icon: "database-backup", title: "まだバックアップがありません", text: "毎晩 3 時に取ります。下のボタンで今すぐ取ることもできます。" })}
-${ctx.backups.key ? `<form method="post" action="/admin/backups/run" class="actions"><button type="submit" class="sub">${icon("database-backup", 16)}今すぐバックアップを取る</button></form>` : ""}`;
-    return c.html(adminPage({ title: "バックアップ", active: "/admin/backups", body, flash: flashFrom(c) }));
+${ctx.backups.key ? `<form method="post" action="${A()}/backups/run" class="actions"><button type="submit" class="sub">${icon("database-backup", 16)}今すぐバックアップを取る</button></form>` : ""}`;
+    return c.html(adminPage({ title: "バックアップ", active: `${A()}/backups`, body, flash: flashFrom(c) }));
   });
 
   app.get("/backups/:file", async (c) => {
@@ -73,9 +74,9 @@ ${ctx.backups.key ? `<form method="post" action="/admin/backups/run" class="acti
 
   app.post("/backups/run", async (c) => {
     const ctx = await getCtx();
-    if (!ctx.backups?.key) return back(c, "/admin/backups", "err", "暗号化キーが未設定です");
+    if (!ctx.backups?.key) return back(c, `${A()}/backups`, "err", "暗号化キーが未設定です");
     const r = await backupToR2(ctx, ctx.backups.bucket, ctx.backups.key, backupDay(ctx.now()));
     await audit(ctx.db, "backup.run", r.manifest, { bytes: r.bytes, rows: r.rows });
-    return back(c, "/admin/backups", "ok", `バックアップを取りました（${size(r.bytes)}・${r.rows} 行）`);
+    return back(c, `${A()}/backups`, "ok", `バックアップを取りました（${size(r.bytes)}・${r.rows} 行）`);
   });
 }

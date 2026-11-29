@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import type { Hono } from "hono";
 import type { AppContext } from "../context.js";
 import { audit } from "./auth.js";
@@ -60,13 +61,13 @@ export function registerRoutes(app: Hono, getCtx: () => Promise<AppContext>): vo
     );
     const max = Math.max(1, ...rows.map((r) => r.signups), none?.signups ?? 0);
     const bar = (n: number) => `<div class="bar-track"><span style="width:${Math.round((n / max) * 100)}%"></span></div>`;
-    const period = tabs(PERIODS.map(([d, l]) => ({ href: `/admin/routes?days=${d}`, label: l, current: d === days })));
+    const period = tabs(PERIODS.map(([d, l]) => ({ href: `${A()}/routes?days=${d}`, label: l, current: d === days })));
     const table = rows.length
       ? `<div class="wrap"><table class="route-table"><tr><th>経路</th><th>識別名</th><th style="width:30%">登録</th><th>登録完了</th><th>完了率</th><th></th></tr>
 ${rows
   .map(
     (r) => `<tr><td><b>${h(r.name)}</b></td><td><code>?r=${h(r.code)}</code></td><td><div class="bar-cell"><span>${r.signups}</span>${bar(r.signups)}</div></td><td>${r.confirmed}</td><td>${pct(r.confirmed, r.signups)}</td>
-<td><form method="post" action="/admin/routes/${h(r.id)}/delete" class="inline" onsubmit="return confirm('経路「${h(r.name)}」を削除しますか？（これまでの登録の記録は消えず、経路なしとして残ります）')"><button type="submit" class="sub icon-only" title="削除" aria-label="削除">${icon("trash", 14)}</button></form></td></tr>`,
+<td><form method="post" action="${A()}/routes/${h(r.id)}/delete" class="inline" onsubmit="return confirm('経路「${h(r.name)}」を削除しますか？（これまでの登録の記録は消えず、経路なしとして残ります）')"><button type="submit" class="sub icon-only" title="削除" aria-label="削除">${icon("trash", 14)}</button></form></td></tr>`,
   )
   .join("")}
 <tr class="muted-row"><td>経路なし</td><td class="muted">URL に ?r= が無い登録</td><td><div class="bar-cell"><span>${none?.signups ?? 0}</span>${bar(none?.signups ?? 0)}</div></td><td>${none?.confirmed ?? 0}</td><td>${pct(none?.confirmed ?? 0, none?.signups ?? 0)}</td><td></td></tr></table></div>`
@@ -86,12 +87,12 @@ ${period}
 ${table}
 ${formTable}
 <details class="card add-step"${rows.length ? "" : " open"} id="new-route"><summary>${icon("plus", 16)}経路を追加</summary>
-<form method="post" action="/admin/routes" class="row" style="align-items:flex-end">
+<form method="post" action="${A()}/routes" class="row" style="align-items:flex-end">
 <div><label>名前（例：X プロフィール）</label><input type="text" name="name" required maxlength="40"></div>
 <div><label>識別名（URL の ?r= に付ける。英小文字・数字・ハイフン）</label><input type="text" name="code" required pattern="[a-z0-9][a-z0-9-]{0,31}" placeholder="x-profile"></div>
 <div style="flex:0"><button type="submit">${icon("plus", 16)}追加</button></div></form>
 <p class="muted">作ったら、各フォームの「URL・タグ」に経路ごとの URL とフォームタグが出るので、それを貼ってください。</p></details>`;
-    return c.html(adminPage({ title: "登録経路", active: "/admin/routes", body, flash: flashFrom(c) }));
+    return c.html(adminPage({ title: "登録経路", active: `${A()}/routes`, body, flash: flashFrom(c) }));
   });
 
   app.post("/routes", async (c) => {
@@ -99,18 +100,18 @@ ${formTable}
     const f = await readForm(c);
     const code = one(f, "code").trim().toLowerCase();
     const name = one(f, "name").trim().slice(0, 40);
-    if (!name) return back(c, "/admin/routes", "err", "経路の名前を入れてください");
-    if (!ROUTE_CODE.test(code)) return back(c, "/admin/routes", "err", "識別名は英小文字・数字・ハイフンで 1〜32 文字にしてください");
+    if (!name) return back(c, `${A()}/routes`, "err", "経路の名前を入れてください");
+    if (!ROUTE_CODE.test(code)) return back(c, `${A()}/routes`, "err", "識別名は英小文字・数字・ハイフンで 1〜32 文字にしてください");
     const rows = await ctx.db.query("INSERT INTO signup_routes (code, name) VALUES ($1, $2) ON CONFLICT (code) DO NOTHING RETURNING id", [code, name]);
-    if (rows.length === 0) return back(c, "/admin/routes", "err", "同じ識別名の経路があります");
+    if (rows.length === 0) return back(c, `${A()}/routes`, "err", "同じ識別名の経路があります");
     await audit(ctx.db, "route.create", code);
-    return back(c, "/admin/routes", "ok", `経路「${name}」を作りました。フォームの URL に ?r=${code} を付けて使います`);
+    return back(c, `${A()}/routes`, "ok", `経路「${name}」を作りました。フォームの URL に ?r=${code} を付けて使います`);
   });
 
   app.post("/routes/:id/delete", async (c) => {
     const ctx = await getCtx();
     await ctx.db.query("DELETE FROM signup_routes WHERE id::text = $1", [c.req.param("id")]);
     await audit(ctx.db, "route.delete", c.req.param("id"));
-    return back(c, "/admin/routes", "ok", "経路を削除しました（これまでの登録は経路なしとして残ります）");
+    return back(c, `${A()}/routes`, "ok", "経路を削除しました（これまでの登録は経路なしとして残ります）");
   });
 }

@@ -1,3 +1,4 @@
+import { A } from "./paths.js";
 import type { Hono } from "hono";
 import type { AppContext } from "../context.js";
 import {
@@ -25,13 +26,13 @@ const TYPE_LABEL: Record<MailType, string> = { broadcast: "一斉配信", step: 
 
 export function mailReportUrl(type: MailType, ref: string, q: Record<string, string> = {}): string {
   const qs = new URLSearchParams(q).toString();
-  return `/admin/logs/mail/${type}/${encodeURIComponent(ref)}${qs ? `?${qs}` : ""}`;
+  return `${A()}/logs/mail/${type}/${encodeURIComponent(ref)}${qs ? `?${qs}` : ""}`;
 }
 
 export function logViewTabs(current: "mails" | "messages"): string {
   return tabs([
-    { href: "/admin/logs", label: "メールごと", current: current === "mails" },
-    { href: "/admin/logs/messages", label: "1 通ずつ", current: current === "messages" },
+    { href: `${A()}/logs`, label: "メールごと", current: current === "mails" },
+    { href: `${A()}/logs/messages`, label: "1 通ずつ", current: current === "messages" },
   ]);
 }
 
@@ -86,7 +87,7 @@ export function registerMailLogs(app: Hono, getCtx: () => Promise<AppContext>): 
       if (t) q.set("type", t);
       if ((o.page ?? 1) > 1) q.set("page", String(o.page));
       const qs = q.toString();
-      return `/admin/logs${qs ? `?${qs}` : ""}`;
+      return `${A()}/logs${qs ? `?${qs}` : ""}`;
     };
     const filters = tabs([
       { href: href({ type: "" }), label: "すべて", current: !type },
@@ -104,7 +105,7 @@ export function registerMailLogs(app: Hono, getCtx: () => Promise<AppContext>): 
     const body = `${pageHeader({ title: "配信ログ", desc: "送ったメールごとにまとめています。件名を押すと、そのメールの開封・クリック（リンク別）・受け取った読者を確認できます。" })}
 ${LOG_STYLE}${logViewTabs("mails")}${filters}${table}${pager({ total, page, per, href: (p) => href({ page: p }) })}
 <p class="muted" style="margin-top:12px">開封率は機械開封（Apple のプライバシー保護など）を除いた目安です。クリック率の方が信頼できます。配信停止は、受け取ってから 7 日以内に停止した人の数です。</p>`;
-    return c.html(adminPage({ title: "配信ログ", active: "/admin/logs", body }));
+    return c.html(adminPage({ title: "配信ログ", active: `${A()}/logs`, body }));
   });
 
   app.get("/logs/mail/:type/:ref", async (c) => {
@@ -114,7 +115,7 @@ ${LOG_STYLE}${logViewTabs("mails")}${filters}${table}${pager({ total, page, per,
     const type = (MAIL_TYPES as readonly string[]).includes(rawType) ? (rawType as MailType) : undefined;
     const head = type ? await mailHeader(ctx, type, ref) : undefined;
     if (!type || !head) {
-      return c.html(adminPage({ title: "配信ログ", active: "/admin/logs", body: emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" }) }), 404);
+      return c.html(adminPage({ title: "配信ログ", active: `${A()}/logs`, body: emptyState({ icon: "circle-x", title: "見つかりません", text: "削除されたか、URL が間違っている可能性があります。" }) }), 404);
     }
     const filterRaw = c.req.query("filter") ?? "all";
     const filter = (RECIPIENT_FILTERS as readonly string[]).includes(filterRaw) ? (filterRaw as RecipientFilter) : "all";
@@ -137,14 +138,14 @@ ${LOG_STYLE}${logViewTabs("mails")}${filters}${table}${pager({ total, page, per,
     };
 
     const backLink: [string, string] =
-      type === "broadcast" ? [`/admin/broadcasts/${encodeURIComponent(ref)}`, "一斉配信に戻る"] : type === "step" && head.originId ? [`/admin/sequences/${encodeURIComponent(head.originId)}?tab=analytics`, "シナリオの分析に戻る"] : ["/admin/logs", "配信ログ"];
+      type === "broadcast" ? [`${A()}/broadcasts/${encodeURIComponent(ref)}`, "一斉配信に戻る"] : type === "step" && head.originId ? [`${A()}/sequences/${encodeURIComponent(head.originId)}?tab=analytics`, "シナリオの分析に戻る"] : [`${A()}/logs`, "配信ログ"];
     const editLink =
       type === "broadcast"
-        ? `<a class="btn sub" href="/admin/broadcasts/${h(ref)}">${icon("send", 16)}配信を開く</a>`
+        ? `<a class="btn sub" href="${A()}/broadcasts/${h(ref)}">${icon("send", 16)}配信を開く</a>`
         : type === "step" && head.originId
-          ? `<a class="btn sub" href="/admin/sequences/${h(head.originId)}/steps/${h(ref)}">${icon("pencil", 16)}この通を編集</a>`
+          ? `<a class="btn sub" href="${A()}/sequences/${h(head.originId)}/steps/${h(ref)}">${icon("pencil", 16)}この通を編集</a>`
           : type === "optin"
-            ? `<a class="btn sub" href="/admin/forms/${h(ref)}?tab=confirm">${icon("file-input", 16)}フォームを開く</a>`
+            ? `<a class="btn sub" href="${A()}/forms/${h(ref)}?tab=confirm">${icon("file-input", 16)}フォームを開く</a>`
             : "";
 
     const kpi = `<div class="rep-kpi">
@@ -199,7 +200,7 @@ ${
   list.rows.length
     ? `<div class="wrap"><table class="mail-table"><tr><th>読者</th><th>状態</th><th style="width:140px">送信</th><th style="width:140px">開封</th><th>クリック</th></tr>${list.rows
         .map(
-          (r) => `<tr><td><a href="/admin/readers/${h(r.contact_id)}">${h(r.address)}</a>${r.display_name ? `<span class="sub-line">${h(r.display_name)}</span>` : ""}</td>
+          (r) => `<tr><td><a href="${A()}/readers/${h(r.contact_id)}">${h(r.address)}</a>${r.display_name ? `<span class="sub-line">${h(r.display_name)}</span>` : ""}</td>
 <td>${statusPill(r.status)}${r.variant ? ` <span class="pill">件名 ${h(r.variant.toUpperCase())}</span>` : ""}${r.error ? `<span class="sub-line">${h(r.error)}</span>` : ""}</td>
 <td>${h(jst(r.sent_at ?? r.queued_at))}</td><td>${r.first_open ? h(jst(r.first_open)) : '<span class="muted">—</span>'}</td><td>${r.clicks ? `${r.clicks} 回` : '<span class="muted">—</span>'}</td></tr>`,
         )
@@ -210,6 +211,6 @@ ${
     const where = type === "step" ? `${head.origin ?? ""} ・ ${head.position} 通目` : type === "optin" ? `フォーム「${head.origin ?? ""}」の確認メール` : TYPE_LABEL[type];
     const body = `${pageHeader({ title: head.title || "（件名なし）", back: backLink, desc: where, ...(editLink ? { actions: editLink } : {}) })}
 ${LOG_STYLE}${kpi}${funnel}${linkTable}${timelineCard}${readers}`;
-    return c.html(adminPage({ title: "メールのレポート", active: "/admin/logs", body }));
+    return c.html(adminPage({ title: "メールのレポート", active: `${A()}/logs`, body }));
   });
 }
