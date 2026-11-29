@@ -64,7 +64,7 @@ RewriteCond %{REQUEST_METHOD} =POST
 RewriteRule ^((u|f|r)/.*)$ ${base}/$1 [R=307,L]
 
 # 古いメールのリンク（トークンがパスに入っている）は、トークンを # の後ろに移してこのサイトのページへ
-RewriteCond %{REQUEST_URI} !/index\.html$
+RewriteCond %{REQUEST_URI} !/index\\.html$
 RewriteRule ^(confirm|u|p)/([^/]+)$ /$1/#$2 [R=302,NE,L]
 
 # 計測・特典・Web 版・フォーム・ファイル・特商法の表記・送信者情報は Workers へ
@@ -182,7 +182,7 @@ add_header X-Frame-Options "DENY" always;
 
 # 古いメールのワンクリック配信停止（POST）はメソッドを保って Workers へ。リンク（GET）はトークンを # の後ろに移してこのサイトのページへ
 # （index.html は除く：nginx が /u/ を開くときに内部で /u/index.html を探すため）
-location ~ ^/(confirm|u|p)/(?!index\.html$)([^/]+)$ {
+location ~ ^/(confirm|u|p)/(?!index\\.html$)([^/]+)$ {
     if ($request_method = POST) { return 307 ${base}$request_uri; }
     return 302 /$1/#$2;
 }
