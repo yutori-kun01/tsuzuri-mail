@@ -15,6 +15,7 @@
 ## コード
 - TypeScript strict。ドメインロジックは packages/core に純粋関数で置き、vitest でテストする。
 - `pnpm test` と `pnpm typecheck` が通る状態でコミットする。Workers の形にまとめられるかは `pnpm cf:check`。
+- 管理画面の URL は `/admin` と直書きせず、`A("/…")`（admin/paths.ts）で作る。パスは ADMIN_PATH で変わる。読み込み時に作る定数に入れない（関数にする）。test/admin-path.test.ts が全画面をたどって確かめる。
 - 管理画面で使うアイコンを増やしたり、htmx・lucide-static の版を上げたりしたら `pnpm --dir packages/server gen:assets`（Workers に載せるため、コードとして書き出している）。
 - GPL/AGPL の OSS（Mautic、listmonk、BillionMail 等）からコードを複製しない。設計の参考に留める。
 

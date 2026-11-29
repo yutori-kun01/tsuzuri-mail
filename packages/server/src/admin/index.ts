@@ -22,6 +22,7 @@ import { registerTransfer } from "./transfer.js";
 import { registerCosts } from "./costs.js";
 import { registerCommerce } from "./commerce.js";
 import { registerBackups } from "./backups.js";
+import { registerSite } from "./site.js";
 import { logViewTabs, registerMailLogs } from "./logs.js";
 import { icon } from "./icons.js";
 import { HTMX_SOURCE } from "./generated/htmx.js";
@@ -765,6 +766,7 @@ ${vars
   registerTopics(app, getCtx);
   registerCommerce(app, getCtx);
   registerBackups(app, getCtx);
+  registerSite(app, getCtx);
   registerContent(app, getCtx, opts);
   return app;
 }

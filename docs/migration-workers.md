@@ -4,7 +4,8 @@
 
 - Workers は `*.workers.dev` で動かす（独自ドメインは付けない）。サイトのドメインの DNS は今のレンタルサーバー（Xserver）のまま。
 - 送信ドメインのサブドメイン（以下「ml サブドメイン」）は、VPS から Xserver に戻す。段階 1 は `.htaccess` で workers.dev へ転送するだけ、段階 2 は読者のページを静的な HTML として置き、Workers の API を呼ぶ。
-- 管理画面は workers.dev の上に置き、`/admin` のパスだけに Cloudflare Access をかける。
+- 管理画面は workers.dev の上に置き、管理画面のパス（`ADMIN_PATH`。`pnpm tsuzuri admin:path` で作る推測されにくいパス）だけに Cloudflare Access をかける。
+- 本文のリンクの URL・`#` の形のリンク・CORS は、管理画面の「公開ページとドメイン」で設定する（Xserver 以外の置き場所・DNS でも動くように、置くファイルは種類ごとに作れる）。
 - SES の ID と、AWS 側の SNS → SQS は変えない。
 
 この文書の中で、コードで確かめたことには場所（ファイル:行）を付けた。推測には「未確認」と付けた。
@@ -35,13 +36,13 @@
 | GET | `/w/:id` | HTML | app.ts:474 | Web 版 |
 | POST | `/api/confirm`・`/api/unsubscribe`・`/api/preferences/get`・`/api/preferences` | JSON | api.ts:23・32・41・55 | 段階 2 の API（トークンは本文） |
 | GET | `/api/forms/:slug` | JSON | api.ts:67 | 段階 2：フォームの定義 |
-| 全部 | `/admin`・`/admin/*` | HTML・JS | app.ts:146 | 管理画面。Cookie `tz_admin`（Path=/admin、HttpOnly、SameSite=Strict。admin/auth.ts:57） |
+| 全部 | `ADMIN_PATH`（既定 `/admin`）とその下 | HTML・JS | app.ts の `app.route(A(), …)` | 管理画面。Cookie `tz_admin`（Path=管理画面のパス、HttpOnly、SameSite=Strict） |
 
 SES の HTTP の入り口は無い。バウンス・苦情は SQS を取りに行く（Workers では毎分の Cron。`workers/worker.ts` の `pollSesEvents`）。
 
 ## 2. 段階 1 の転送で壊れるもの
 
-`pnpm tsuzuri xserver:build --stage 1` の `.htaccess` は、POST を 307、それ以外を 302 で、同じパス・同じ query のまま workers.dev へ送る（`src/xserver/build.ts` の `stage1Htaccess`）。
+段階 1 の `.htaccess`（`site:build --stage 1 --target apache`）は、POST を 307、それ以外を 302 で、同じパス・同じ query のまま workers.dev へ送る（`src/xserver/build.ts` の `stage1Htaccess`）。
 
 - **GET のリンク**（`/c` `/o` `/d` `/u` `/p` `/confirm` `/w` `/legal` `/f`）：302 で動く見込み。転送のあとのページは workers.dev から出るので、`/u` `/p` のページの中の form（action なし）は workers.dev に送られる。開封の画像（`/o`）を、メールソフトの画像の中継が転送先までたどるかは未確認。
 - **POST /u/:token**（古いメールのワンクリック配信停止）：301・302 ではブラウザやメールサービスがメソッドを GET に変えることがある。GET になると確認のページを返すだけで、**配信が止まらない**。そのため 307 にしている。メールサービスが 307 をたどるかは未確認（オーナーが確かめる）。
@@ -74,7 +75,7 @@ SES の HTTP の入り口は無い。バウンス・苦情は SQS を取りに�
 
 ## 5. 段階 2 で分けるページ（実装済み）
 
-`pnpm tsuzuri xserver:build --stage 2 --api <Worker の URL> --out <dir>`（src/xserver/build.ts）。
+管理画面の「公開ページとドメイン」から zip でダウンロード、または `pnpm tsuzuri site:build --stage 2 --target apache|nginx|netlify|vercel --api <Worker の URL> --out <dir>`（src/site/build.ts）。
 
 | ページ | 静的な HTML ＋ API |
 |---|---|
@@ -92,9 +93,9 @@ SES の HTTP の入り口は無い。バウンス・苦情は SQS を取りに�
 
 ## 6. Cloudflare Access との組み合わせ
 
-- 管理画面のパスは `/admin` で固定（app.ts:146）。**`ADMIN_PATH` という設定はコードに無い**。隠しパスは Access があれば要らないので、`/admin` に Access をかける。
-- 管理画面が読み込むものは、すべて `/admin` の下にある：htmx は `/admin/assets/htmx.min.js`（admin/ui.ts:439）、アイコンはインラインの SVG、パスキーの API は `/admin/passkey*`。`/admin` の外に、ログインが必要な画面は無い。
-- **パスの書き方の違い**：Hono は `/%61dmin/x` を `/admin/x` として処理する（手元で確認）。Access が同じように解釈するかは未確認。そのため Worker 側でも、`/admin` へのリクエストで Access の JWT を確かめる（http/access.ts、app.ts:142-144。`ACCESS_TEAM_DOMAIN`・`ACCESS_AUD` を入れたとき）。JWT が無ければ、Access の設定の漏れがあっても 403 になる。
+- 管理画面のパスは `ADMIN_PATH` で変えられる（admin/paths.ts。既定は `/admin`）。`pnpm tsuzuri admin:path` で「つづりらしい言葉＋英数字 12 文字」のパスを作り、そこに Access をかける。パスを隠すのは補助で、守りの本体は Access とログイン。
+- 管理画面が読み込むものは、すべて管理画面のパスの下にある：htmx は `<ADMIN_PATH>/assets/htmx.min.js`、アイコンはインラインの SVG、パスキーの API は `<ADMIN_PATH>/passkey*`。その外に、ログインが必要な画面は無い（test/admin-path.test.ts が、パスを変えた状態で全画面をたどって確かめる）。
+- **パスの書き方の違い**：Hono は `/%61dmin/x` を `/admin/x` として処理する（手元で確認）。Access が同じように解釈するかは未確認。そのため Worker 側でも、管理画面へのリクエストで Access の JWT を確かめる（http/access.ts、app.ts:142-144。`ACCESS_TEAM_DOMAIN`・`ACCESS_AUD` を入れたとき）。JWT が無ければ、Access の設定の漏れがあっても 403 になる。
 - Cloudflare の文書には、self-hosted のアプリケーションでホスト名とパス（例 `<Worker>.workers.dev` の一部のパス）を守れるとある。実際にかかるかはオーナーが確かめる。かからなければ、管理画面を別の Worker に分けて Worker 全体にかける（docs/cloudflare.md の「管理画面を別の Worker にする」。コードは対応済み）。
 
 ## 7. 依頼 10 との関係
@@ -113,7 +114,7 @@ SES の HTTP の入り口は無い。バウンス・苦情は SQS を取りに�
 1. Cloudflare の新しいアカウントで Workers Paid。Hyperdrive・R2 を作る（docs/cloudflare.md の 1〜3）。
 2. **本番とは別の Supabase のプロジェクト**（検証用）に `pnpm tsuzuri migrate`。そこに向けた Hyperdrive で Worker をデプロイし、`MAIL_PROVIDER=console` で、登録・確認・配信停止・管理画面・毎分の処理・バックアップと復元を確かめる。
 3. Workers 用の IAM ユーザー：`cdk diff` を見せてオーナーの承認をもらってから `cdk deploy`（docs/cloudflare.md の 4）。
-4. Access：`/admin` のアプリケーションを作り、`ACCESS_TEAM_DOMAIN`・`ACCESS_AUD` を入れる。Access 無しで `/admin` を開くと 403、Access を通ると開けることを確かめる。
+4. 管理画面のパス：`pnpm tsuzuri admin:path` で作り `ADMIN_PATH` に入れる。Access：そのパスのアプリケーションを作り、`ACCESS_TEAM_DOMAIN`・`ACCESS_AUD` を入れる。Access 無しで開くと 403、Access を通ると開けることを確かめる。
 
 ### 段階 1：移す（コードの変更なし。設定だけ）
 
@@ -121,15 +122,15 @@ SES の HTTP の入り口は無い。バウンス・苦情は SQS を取りに�
 2. データ：**今の VPS がすでに Supabase を使っているので、Worker も同じ Supabase につなげば、データの引き継ぎは要らない**（DB はそのまま）。別の DB に移すときだけ、VPS の管理画面の「データの引き継ぎ」で書き出し、Workers の管理画面で読み込む。どちらでも TOKEN_SECRET は VPS と同じ値にする。
    - 0019・0020 は、古い版の VPS が動いたままでも問題ない（足すだけで、今の動きを変えない）。ただし VPS も Worker と同じロール（表の持ち主）でつないでいること（RLS のため）。
 3. **VPS の送信を止めてから** Worker の Cron を動かす（両方が同時に送ると、一意制約で二重送信は防げるが、送信レートが合わさって SES の上限を超えうる）。
-4. Xserver で ml サブドメインを作り、`pnpm tsuzuri xserver:build --stage 1` の `.htaccess` を置く。Xserver の無料 SSL を有効にする。
+4. Xserver で ml サブドメインを作り、段階 1 の zip（管理画面の「公開ページとドメイン」） の `.htaccess` を置く。Xserver の無料 SSL を有効にする。
 5. DNS の ml サブドメインの向き先（A レコード）を、VPS から Xserver に変える。SES の DKIM・`bounce` のレコードには触れない。
 6. 確かめる：古いメールのリンク（クリック・配信停止のページ・確認）、ワンクリック配信停止（POST）、貼ってあるフォームからの登録。
 7. 数日見て問題がなければ、VPS・NPM・`tsuzuri-vps` の IAM ユーザーを片づける（`tsuzuri:vpsUser` を `false` → `cdk diff` → 承認 → `cdk deploy`）。
 
 ### 段階 2：読者のページを Xserver に置く（段階 1 が落ち着いてから）
 
-1. `pnpm tsuzuri xserver:build --stage 2` で作ったファイルを、ml サブドメインの公開フォルダに置く（段階 1 の `.htaccess` を置き換える）。
-2. Worker の `CORS_ORIGINS` に ml サブドメインのオリジンを入れ、`LINK_BASE_URL` を ml サブドメインに、`LINK_TOKEN_IN_FRAGMENT` を `true` にしてデプロイする。
+1. 段階 2 の zip（管理画面の「公開ページとドメイン」） で作ったファイルを、ml サブドメインの公開フォルダに置く（段階 1 の `.htaccess` を置き換える）。
+2. 管理画面の「公開ページとドメイン」で、本文のリンクの URL を ml サブドメインにし、「置いたファイルを確かめる」で段階 2 のページが見えたら、「`/u/#…` の形にする」をオンにする（CORS には自動で入る。デプロイは要らない）。
 3. 確かめる：新しいメールの確認・配信停止・配信設定のリンクが ml サブドメインのページで動くこと、古いメールのリンクも動くこと、ワンクリック配信停止のヘッダーが workers.dev を向いていること。
 
 ---
@@ -157,7 +158,7 @@ SES の HTTP の入り口は無い。バウンス・苦情は SQS を取りに�
 
 1. Xserver の `.htaccess` の `R=307` で、POST（フォームの送信、ワンクリック配信停止）が workers.dev に届くか。主なメールサービスのワンクリック配信停止が 307 をたどるか。届かない場合、古いメールの配信停止は「ページを開いてボタンを押す」（GET のリンク）に頼ることになる。
 2. ml サブドメインの向き先を Xserver に変えてから、無料 SSL が発行されるまでの時間。DNS を変える前に発行できるか。HSTS のため、その間は一度来た読者がつなげない。
-3. Cloudflare Access の self-hosted のアプリケーションで、`<Worker>.workers.dev/admin` だけを守れるか。`/admin` の下のパス（`/admin/login` など）も含まれるか。
+3. Cloudflare Access の self-hosted のアプリケーションで、`<Worker>.workers.dev<ADMIN_PATH>` だけを守れるか。その下のパス（`…/login` など）も含まれるか。
 4. Hyperdrive から Supabase の Direct の接続文字列でつながるか（IPv6）。だめなら Session pooler で作り直す。
 5. Supabase の Free で、毎分の Cron があれば一時停止しないか。
 6. Xserver の `.htaccess` で `mod_headers`（`Header always set`）が使えるか（使えなくてもページの中の meta で CSP と Referrer は効く）。

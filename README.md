@@ -17,7 +17,7 @@
 | パス | 中身 |
 | --- | --- |
 | `packages/core` | ドメインロジック（読者スコア、置き換え文字、メールの組み立て、ボット・機械開封の判定、送信インターフェース、署名付きトークン） |
-| `packages/server` | DB 処理、公開ページ（フォーム・配信停止・計測・特商法の表記）、管理画面（`/admin`）、決済の Webhook、Workers の入口（`src/workers/`）、管理コマンド |
+| `packages/server` | DB 処理、公開ページ（フォーム・配信停止・計測・特商法の表記）、管理画面（`ADMIN_PATH`、既定 `/admin`）、決済の Webhook、Workers の入口（`src/workers/`）、管理コマンド |
 | `content/` | シナリオ・フォーム・置き換え文字（Markdown） |
 | `packages/db/migrations` | PostgreSQL のスキーマ |
 | `deploy/cloudflare/` | Cloudflare Workers の設定（wrangler.jsonc） |

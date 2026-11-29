@@ -82,11 +82,13 @@ const HELP = `使い方: pnpm tsuzuri <command>
   form:embed <slug> [--no-name]    他のページに貼るフォームタグを出力する
   admin:setup --local [--env-file <path>] | --ssm
                                    管理画面のパスワードと認証アプリを設定する（.env など、または AWS の SSM に保存）
+  admin:path                       管理画面の推測されにくいパスを作って表示する（ADMIN_PATH に入れ、Access もこのパスにかける）
   backup:key                       バックアップの暗号化キー（TZK1-…）を新しく作って表示する（DB には触らない）
   backup:restore <file.tzb> --yes  R2 のバックアップ（管理画面の「バックアップ」でダウンロード）を DB に読み込む（今のデータをすべて置き換える）。
                                    キーは環境変数 BACKUP_ENCRYPTION_KEY で渡す（コマンドの引数に書かない）
-  xserver:build --stage 1|2 --api <Workers の URL> --out <dir>
-                                   Xserver に置くファイルを作る（段階 1：転送の .htaccess、段階 2：読者のページと .htaccess）
+  site:build --stage 1|2 --api <Workers の URL> --out <dir> [--target apache|nginx|netlify|vercel]
+                                   本文のリンクのサイトに置くファイルを作る（段階 1：転送だけ、段階 2：読者のページ＋転送）。
+                                   管理画面の「公開ページとドメイン」からも zip でダウンロードできる
   score                            読者スコアを再計算
   doctor [--http]                  本番前の自己点検（法定表示、フォーム、SES の状態など）。--http で公開ページも確認
   dev [--port 8787]                ローカルでフォーム・配信停止などを動かす（メールは送らず画面に表示）
@@ -111,6 +113,7 @@ async function main(): Promise<void> {
       stage: { type: "string" },
       api: { type: "string" },
       out: { type: "string" },
+      target: { type: "string" },
     },
   });
   if (!cmd || cmd === "help") return void console.log(HELP);
@@ -120,6 +123,14 @@ async function main(): Promise<void> {
     return adminSetup(values.ssm ? "ssm" : "local", "/tsuzuri/", values["env-file"] ?? ".env");
   }
 
+  if (cmd === "admin:path") {
+    const { generateAdminPath } = await import("./admin/paths.js");
+    const p = generateAdminPath();
+    console.log(p);
+    console.error(`\nwrangler.jsonc の vars の ADMIN_PATH に入れてデプロイし、Cloudflare Access のアプリケーションのパスを <Worker のホスト>${p} にしてください。\nブックマークしておくと便利です（パスはメールやログには出しません）。`);
+    return;
+  }
+
   if (cmd === "backup:key") {
     const { generateTransferKey } = await import("@tsuzuri/core");
     console.log(generateTransferKey().text);
@@ -127,17 +138,20 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (cmd === "xserver:build") {
-    if (!values.api || !values.out || (values.stage !== "1" && values.stage !== "2")) throw new Error("xserver:build --stage 1|2 --api <Workers の URL> --out <dir>");
-    const { buildReaderPages, stage1Htaccess } = await import("./xserver/build.js");
-    const files = values.stage === "1" ? { ".htaccess": stage1Htaccess({ apiBase: values.api }) } : buildReaderPages({ apiBase: values.api });
+  if (cmd === "site:build" || cmd === "xserver:build") {
+    const { buildSite, SITE_TARGETS } = await import("./site/build.js");
+    const target = (values.target ?? "apache") as (typeof SITE_TARGETS)[number];
+    if (!values.api || !values.out || (values.stage !== "1" && values.stage !== "2") || !SITE_TARGETS.includes(target)) {
+      throw new Error(`site:build --stage 1|2 --api <Workers の URL> --out <dir> [--target ${SITE_TARGETS.join("|")}]`);
+    }
+    const files = buildSite({ apiBase: values.api, stage: values.stage === "1" ? 1 : 2, target });
     const { dirname, join } = await import("node:path");
     for (const [p, body] of Object.entries(files)) {
       await mkdir(dirname(join(values.out, p)), { recursive: true });
       await writeFile(join(values.out, p), body);
       console.log(`  ${p}`);
     }
-    console.log(values.stage === "1" ? "Xserver のサブドメインの公開フォルダに .htaccess を置いてください。" : "公開フォルダにそのまま置き、Workers の CORS_ORIGINS にこのサイトのオリジンを入れてください。");
+    console.log("置き方は README.txt に書いてあります。");
     return;
   }
 

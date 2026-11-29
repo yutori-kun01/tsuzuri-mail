@@ -5,7 +5,7 @@ import { createApp } from "../src/http/app.js";
 import { readerPageUrl } from "../src/context.js";
 import { subscribe } from "../src/services/subscription.js";
 import { sendMessage } from "../src/services/sending.js";
-import { buildReaderPages, stage1Htaccess, stage2Htaccess } from "../src/xserver/build.js";
+import { buildReaderPages, buildSite, stage1Htaccess, stage2Htaccess } from "../src/site/build.js";
 import { createEnv, type TestEnv } from "./helpers.js";
 
 const SITE = "https://ml.example.com";
@@ -101,7 +101,14 @@ describe("Xserver に置くファイル", () => {
 
   it("段階 2：ページは外部を読み込まず、インラインのスクリプトはハッシュで許可する", () => {
     const files = buildReaderPages({ apiBase: "https://tsuzuri.example.workers.dev" });
-    expect(Object.keys(files).sort()).toEqual([".htaccess", "confirm/index.html", "p/index.html", "u/index.html"]);
+    expect(Object.keys(files).sort()).toEqual(["confirm/index.html", "p/index.html", "u/index.html"]);
+    expect(Object.keys(buildSite({ apiBase: "https://tsuzuri.example.workers.dev", stage: 2, target: "apache" })).sort()).toEqual([
+      ".htaccess",
+      "README.txt",
+      "confirm/index.html",
+      "p/index.html",
+      "u/index.html",
+    ]);
     for (const [name, html] of Object.entries(files)) {
       if (!name.endsWith(".html")) continue;
       expect(html).not.toMatch(/<script[^>]+src=/);

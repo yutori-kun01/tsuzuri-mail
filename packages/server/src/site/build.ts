@@ -3,9 +3,14 @@ import { escapeHtml } from "@tsuzuri/core";
 import { page } from "../http/pages.js";
 
 /**
- * Xserver（レンタルサーバー）に置くファイルを作る（手元の CLI：pnpm tsuzuri xserver:build）。
+ * 本文のリンクのサイト（例 ml サブドメイン）に置くファイルを作る（手元の CLI：pnpm tsuzuri site:build、管理画面の「公開ページとドメイン」）。
+ * 置き場所の種類（target）ごとに、転送の設定の書き方だけが違う：
+ *   apache  … .htaccess（Xserver・ロリポップ・さくらのレンタルサーバーなど、Apache 互換のサーバー）
+ *   nginx   … server ブロックに入れる設定（VPS など）
+ *   netlify … _redirects と _headers（Netlify・Cloudflare Pages）
+ *   vercel  … vercel.json
  *
- * 段階 1：.htaccess だけ。すべてのパスを、同じパスのまま Workers へ転送する。
+ * 段階 1：転送の設定だけ。すべてのパスを、同じパスのまま Workers へ転送する。
  *         POST（フォームの送信・古いメールのワンクリック配信停止）は 307、それ以外は 302（301 は使わない：ブラウザが覚えてしまい、段階 2 に戻せない）。
  * 段階 2：確認・配信停止・配信設定の静的なページ ＋ .htaccess。
  *         ページは URL の # の後ろからトークンを読み、Workers の API（/api/...）を呼ぶ。外部のスクリプト・フォントは読み込まない。
@@ -13,12 +18,15 @@ import { page } from "../http/pages.js";
  *
  * どちらも、Workers の URL（apiBase）を入れて作る。Workers 側では CORS_ORIGINS にこのサイトのオリジンを入れる（段階 2）。
  */
-export interface XserverBuildOptions {
+export interface SiteBuildOptions {
   /** Workers の URL（https://… 末尾スラッシュなし） */
   apiBase: string;
 }
 
-export type XserverFiles = Record<string, string>;
+export type SiteFiles = Record<string, string>;
+
+/** 置いたページを見分ける印（管理画面の「確かめる」で使う） */
+export const SITE_MARK = "tsuzuri-mail reader pages";
 
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("base64");
 
@@ -30,7 +38,7 @@ function checkBase(apiBase: string): string {
 }
 
 /** 段階 1 の .htaccess */
-export function stage1Htaccess(o: XserverBuildOptions): string {
+export function stage1Htaccess(o: SiteBuildOptions): string {
   const base = checkBase(o.apiBase);
   return `# tsuzuri-mail 段階 1：すべて Workers へ転送する（pnpm tsuzuri xserver:build --stage 1 で作成）
 # POST はメソッドを保つ 307、それ以外は 302。query はそのまま引き継がれる。
@@ -44,7 +52,7 @@ RewriteRule ^(.*)$ ${base}/$1 [R=302,L]
 }
 
 /** 段階 2 の .htaccess */
-export function stage2Htaccess(o: XserverBuildOptions): string {
+export function stage2Htaccess(o: SiteBuildOptions): string {
   const base = checkBase(o.apiBase);
   return `# tsuzuri-mail 段階 2：読者に見せるページはここ、それ以外は Workers へ（pnpm tsuzuri xserver:build --stage 2 で作成）
 RewriteEngine On
@@ -81,7 +89,7 @@ function readerPage(title: string, body: string, script: string, apiOrigin: stri
     "form-action 'none'",
     "base-uri 'none'",
   ].join("; ");
-  const head = `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(csp)}"><meta name="referrer" content="no-referrer">`;
+  const head = `<meta http-equiv="Content-Security-Policy" content="${escapeHtml(csp)}"><meta name="referrer" content="no-referrer"><meta name="generator" content="${SITE_MARK}">`;
   return page(title, `${body}<script>${script}</script>`, head);
 }
 
@@ -94,7 +102,7 @@ const COMMON = (api: string) =>
 
 const shell = (extra = "") => `<h1 id="title">読み込み中…</h1><p id="msg"></p>${extra}`;
 
-export function buildReaderPages(o: XserverBuildOptions): XserverFiles {
+export function buildReaderPages(o: SiteBuildOptions): SiteFiles {
   const api = checkBase(o.apiBase);
   const confirmJs =
     COMMON(api) +
@@ -136,6 +144,132 @@ export function buildReaderPages(o: XserverBuildOptions): XserverFiles {
       prefsJs,
       api,
     ),
-    ".htaccess": stage2Htaccess(o),
   };
+}
+
+export const SITE_TARGETS = ["apache", "nginx", "netlify", "vercel"] as const;
+export type SiteTarget = (typeof SITE_TARGETS)[number];
+
+export const TARGET_LABEL: Record<SiteTarget, string> = {
+  apache: "Apache 互換（Xserver・ロリポップ・さくらのレンタルサーバーなど）",
+  nginx: "nginx（VPS など）",
+  netlify: "Netlify・Cloudflare Pages",
+  vercel: "Vercel",
+};
+
+/** 静的なサイトで、パスごとに Workers へ送るもの（段階 2） */
+const FORWARD_ANY = ["f", "r"]; // POST もある → メソッドを保つ
+const FORWARD_GET = ["c", "o", "d", "w", "files"];
+const FORWARD_EXACT = ["legal", "legal/commerce", "sent"];
+
+export function nginxConf(o: SiteBuildOptions & { stage: 1 | 2 }): string {
+  const base = checkBase(o.apiBase);
+  if (o.stage === 1) {
+    return `# tsuzuri-mail 段階 1：すべて Workers へ転送する。server { … } の中（server_name・listen・証明書の設定の下）に入れる
+location / {
+    if ($request_method = POST) { return 307 ${base}$request_uri; }
+    return 302 ${base}$request_uri;
+}
+`;
+  }
+  return `# tsuzuri-mail 段階 2：読者のページはここ、それ以外は Workers へ。server { … } の中に入れ、root をこのファイル一式を置いた場所にする
+# root /var/www/tsuzuri-site;
+index index.html;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "no-referrer" always;
+add_header X-Frame-Options "DENY" always;
+
+# 古いメールのワンクリック配信停止（POST）はメソッドを保って Workers へ。リンク（GET）はトークンを # の後ろに移してこのサイトのページへ
+location ~ ^/(confirm|u|p)/([^/]+)$ {
+    if ($request_method = POST) { return 307 ${base}$request_uri; }
+    return 302 /$1/#$2;
+}
+location ~ ^/(${FORWARD_ANY.join("|")})/ {
+    if ($request_method = POST) { return 307 ${base}$request_uri; }
+    return 302 ${base}$request_uri;
+}
+location ~ ^/(${FORWARD_GET.join("|")})/ { return 302 ${base}$request_uri; }
+location ~ ^/(${FORWARD_EXACT.join("|")})/?$ { return 302 ${base}$request_uri; }
+location / { try_files $uri $uri/ =404; }
+`;
+}
+
+/** Netlify・Cloudflare Pages の _redirects（メソッドで分けられないので、Workers へ送るものはすべて 307） */
+export function netlifyRedirects(o: SiteBuildOptions & { stage: 1 | 2 }): string {
+  const base = checkBase(o.apiBase);
+  if (o.stage === 1) return `# tsuzuri-mail 段階 1：すべて Workers へ（307 は POST もそのまま送る）
+/*  ${base}/:splat  307
+`;
+  return `# tsuzuri-mail 段階 2：読者のページはここ、それ以外は Workers へ
+# 古いメールのリンク（トークンがパスにある）は Workers のページへ（ワンクリック配信停止の POST も届くように 307）
+/confirm/:token  ${base}/confirm/:token  307
+/u/:token  ${base}/u/:token  307
+/p/:token  ${base}/p/:token  307
+${[...FORWARD_ANY, ...FORWARD_GET].map((p) => `/${p}/*  ${base}/${p}/:splat  307`).join("\n")}
+${FORWARD_EXACT.map((p) => `/${p}  ${base}/${p}  307`).join("\n")}
+`;
+}
+
+export function netlifyHeaders(): string {
+  return `/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+`;
+}
+
+export function vercelJson(o: SiteBuildOptions & { stage: 1 | 2 }): string {
+  const base = checkBase(o.apiBase);
+  const r = (source: string, destination: string) => ({ source, destination, statusCode: 307 });
+  const redirects =
+    o.stage === 1
+      ? [r("/:path*", `${base}/:path*`)]
+      : [
+          ...["confirm", "u", "p"].map((p) => r(`/${p}/:token`, `${base}/${p}/:token`)),
+          ...[...FORWARD_ANY, ...FORWARD_GET].map((p) => r(`/${p}/:path*`, `${base}/${p}/:path*`)),
+          ...FORWARD_EXACT.map((p) => r(`/${p}`, `${base}/${p}`)),
+        ];
+  const headers = [
+    {
+      source: "/(.*)",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "X-Frame-Options", value: "DENY" },
+      ],
+    },
+  ];
+  return `${JSON.stringify({ redirects, headers }, null, 2)}
+`;
+}
+
+const README = (o: { stage: 1 | 2; target: SiteTarget; apiBase: string }) => `tsuzuri-mail：本文のリンクのサイトに置くファイル（段階 ${o.stage}・${TARGET_LABEL[o.target]}）
+
+転送先（Workers）：${o.apiBase}
+
+${
+  o.stage === 1
+    ? "置き方：このフォルダの設定ファイルを、サイトの公開フォルダ（nginx は server の設定）に置く。すべてのパスが、同じパスのまま Workers へ転送される。"
+    : `置き方：このフォルダの中身を、サイトの公開フォルダにそのまま置く（nginx は root をこのフォルダにする）。
+- confirm/・u/・p/ は、確認・配信停止・配信設定のページ。メールのリンクの # の後ろからトークンを読み、Workers の API を呼ぶ。
+- 計測・特典・Web 版・フォーム・特商法の表記は Workers へ転送する。
+- tsuzuri-mail の管理画面「公開ページとドメイン」で、本文のリンクの URL をこのサイトにし、「# の形のリンク」をオンにする。`
+}
+
+確かめること：https で開けること。POST（フォームの送信・ワンクリック配信停止）が転送先に届くこと（307 に対応していないサーバーもある）。
+DNS：このサイトのドメインを、置いたサーバーに向ける（サーバーの案内どおり A / AAAA か CNAME）。送信ドメインの DKIM・MAIL FROM のレコードには触れない。
+`;
+
+/** 置くファイル一式（段階・置き場所の種類ごと） */
+export function buildSite(o: SiteBuildOptions & { stage: 1 | 2; target: SiteTarget }): SiteFiles {
+  const pages = o.stage === 2 ? buildReaderPages(o) : {};
+  const conf: SiteFiles =
+    o.target === "apache"
+      ? { ".htaccess": o.stage === 1 ? stage1Htaccess(o) : stage2Htaccess(o) }
+      : o.target === "nginx"
+        ? { "tsuzuri-nginx.conf": nginxConf(o) }
+        : o.target === "netlify"
+          ? { _redirects: netlifyRedirects(o), ...(o.stage === 2 ? { _headers: netlifyHeaders() } : {}) }
+          : { "vercel.json": vercelJson(o) };
+  return { ...pages, ...conf, "README.txt": README(o) };
 }

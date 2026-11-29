@@ -85,7 +85,8 @@ export type IconName =
   | "shopping-bag"
   | "receipt"
   | "scale"
-  | "database-backup";
+  | "database-backup"
+  | "link";
 
 export function icon(name: IconName, size = 16, cls = "icon"): string {
   const node = load()[name];

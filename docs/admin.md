@@ -169,6 +169,12 @@ pnpm tsuzuri admin:setup --local
 
 自動化のきっかけに「商品を買ったとき」「商品の代金が全額返金されたとき」がある（例：買った人には販売の案内のシナリオを止める）。
 
+## 公開ページとドメイン
+
+「設定」→「公開ページとドメイン」。メール本文のリンクの URL（自分のドメインのサブドメインなど）、`/u/#…` の形のリンク、ほかのサイトから API を呼んでよいオリジンを設定する。本文のリンクのサイトに置くファイル（段階 1：転送だけ、段階 2：読者のページ）を、置き場所の種類（Apache 互換・nginx・Netlify／Cloudflare Pages・Vercel）ごとに zip でダウンロードでき、「置いたファイルを確かめる」で動いているかを確かめられる。詳しくは [cloudflare.md](cloudflare.md) の「本文のリンクのサイト」。
+
+管理画面の URL（パス）は `ADMIN_PATH` で変えられる（`pnpm tsuzuri admin:path` で作る）。
+
 ## バックアップ
 
 「設定」→「バックアップ」。毎晩 3 時に Cloudflare R2 に取ったバックアップの一覧・容量・ダウンロード。復元は手元の `pnpm tsuzuri backup:restore`（[cloudflare.md](cloudflare.md) の「バックアップ」）。

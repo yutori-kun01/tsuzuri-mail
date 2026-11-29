@@ -32,6 +32,7 @@ const NAV = (): (string | [string, string, IconName])[] => [
   [`${A()}/variables`, "置き換え文字", "braces"],
   [`${A()}/footers`, "フッター", "panel-bottom"],
   [`${A()}/domains`, "送信ドメイン", "globe"],
+  [`${A()}/site`, "公開ページとドメイン", "link"],
   [`${A()}/passkeys`, "パスキー", "key-round"],
   [`${A()}/costs`, "料金の目安", "calculator"],
   [`${A()}/backups`, "バックアップ", "database-backup"],
@@ -445,7 +446,7 @@ const TABBAR = (): [string, string, IconName, string[]][] => [
   [`${A()}`, "ホーム", "house", [`${A()}`]],
   [`${A()}/broadcasts`, "配信", "send", [`${A()}/broadcasts`, `${A()}/sequences`, `${A()}/automations`, `${A()}/logs`]],
   [`${A()}/readers`, "読者", "users", [`${A()}/readers`, `${A()}/forms`, `${A()}/routes`, `${A()}/topics`, `${A()}/tags`]],
-  [`${A()}/settings`, "設定", "settings", [`${A()}/commerce`, `${A()}/commerce/legal`, `${A()}/variables`, `${A()}/footers`, `${A()}/domains`, `${A()}/passkeys`, `${A()}/backups`, `${A()}/transfer`, `${A()}/costs`, `${A()}/settings`]],
+  [`${A()}/settings`, "設定", "settings", [`${A()}/commerce`, `${A()}/commerce/legal`, `${A()}/variables`, `${A()}/footers`, `${A()}/domains`, `${A()}/site`, `${A()}/passkeys`, `${A()}/backups`, `${A()}/transfer`, `${A()}/costs`, `${A()}/settings`]],
 ];
 
 function brandLink(id: string): string {

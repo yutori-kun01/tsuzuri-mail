@@ -9,7 +9,7 @@ VPS からの移行の順番は [migration-workers.md](migration-workers.md)。
                             ├─ 読者向けのページ（登録・確認・配信停止・配信設定・特典・計測・Web 版・特商法の表記）
                             ├─ 読者向けの API /api/…（段階 2：別のサイトに置いた静的なページから呼ぶ）
                             ├─ 決済の通知 /hooks/stripe
-                            ├─ 管理画面 /admin（Cloudflare Access をこのパスだけにかける）
+                            ├─ 管理画面 ADMIN_PATH（推測されにくいパス。Cloudflare Access をこのパスだけにかける）
                             ├─ Cron 毎分：自動化 → シナリオ・一斉配信を送信待ちに → SES のイベント → 送信
                             └─ Cron 毎日 18:00 UTC（日本時間 3:00）：スコア・バックアップ・古いデータの削除
        ──Hyperdrive──▶ Supabase の PostgreSQL（読者データの正本）
@@ -114,17 +114,26 @@ VPS 用ユーザー（`tsuzuri-vps`）の権限は変わらず、`tsuzuri-worker
 pnpm wrangler secret put TOKEN_SECRET -c deploy/cloudflare/wrangler.jsonc
 ```
 
-### 6. デプロイと Cloudflare Access
+### 6. 管理画面のパス・デプロイ・Cloudflare Access
+
+管理画面のパスを、推測されにくいものにする（既定の `/admin` は使わない）。
+
+```bash
+pnpm tsuzuri admin:path
+```
+
+`/tsuzuri-platen-R7k2mQ9xLpWd` のような「つづりらしい言葉＋英数字 12 文字」が出るので、`vars.ADMIN_PATH` に入れてデプロイする。管理画面はこの URL をブックマークして開く（パスはメールにもログにも出さない）。
 
 ```bash
 pnpm cf:deploy
 ```
 
-Cloudflare Access（Zero Trust）で self-hosted のアプリケーションを作り、`<Worker の workers.dev のホスト>/admin` を守る（自分だけが入れるポリシー）。**Worker 全体にはかけない**（登録フォーム・配信停止・Webhook が止まる）。
+Cloudflare Access（Zero Trust）で self-hosted のアプリケーションを作り、`<Worker の workers.dev のホスト><ADMIN_PATH>` を守る（自分だけが入れるポリシー）。**Worker 全体にはかけない**（登録フォーム・配信停止・Webhook が止まる）。
 
-- アプリケーションの AUD タグとチームのドメインを `ACCESS_AUD`・`ACCESS_TEAM_DOMAIN` に入れて、もう一度デプロイする。Worker が `/admin` へのリクエストで Access の JWT を確かめるので、Access の設定の漏れや、パスの書き方の違い（`/%61dmin` のような書き方）があっても、管理画面には入れない。
-- 管理画面が読み込むもの（htmx・アイコン・パスキーの API）は、すべて `/admin` の下にある。
-- パスキーは workers.dev のホスト名に結びつく。VPS で登録したものは使えないので、移行のときに 1 回登録し直す（古いものは「パスキー」の画面で消す）。
+- アプリケーションの AUD タグとチームのドメインを `ACCESS_AUD`・`ACCESS_TEAM_DOMAIN` に入れて、もう一度デプロイする。Worker が管理画面へのリクエストで Access の JWT を確かめるので、Access の設定の漏れや、パスの書き方の違い（`%` を使った書き方など）があっても、管理画面には入れない。
+- 守りの本体は Access とログイン（パスキー）。パスを隠すのは、攻撃の的になりにくくするための補助。
+- 管理画面が読み込むもの（htmx・アイコン・パスキーの API）は、すべて管理画面のパスの下にある。
+- パスキーは workers.dev のホスト名に結びつく。VPS で登録したものは使えないので、移行のときに 1 回登録し直す（古いものは「パスキー」の画面で消す）。パスを変えても、ホスト名が同じならパスキーはそのまま使える。
 - パスキーを登録したら `ADMIN_PASSWORD_LOGIN` を `off` にすると、パスワード＋認証アプリのログインを止められる。パスキーが 1 つも無い間は、締め出さないよう `off` でも受け付ける。
 
 ### 7. 確かめる
@@ -144,20 +153,32 @@ Access をパスだけにかけられないときは、同じコードを `SURFA
 
 wrangler.jsonc の `env` に 2 つ目を足して `wrangler deploy --env <名前>` で載せる。
 
-## 段階 2：読者のページを別のサイトに置く
+## 本文のリンクのサイト（段階 1・段階 2）
 
-確認・配信停止・配信設定のページを、静的な HTML として別のサイト（Xserver など）に置き、Worker の API を呼ぶ。
+メール本文のリンクを、自分のドメインのサブドメイン（例 `mail.example.com`）にできる。**設定は管理画面の「公開ページとドメイン」で行う**（環境変数の `LINK_BASE_URL`・`LINK_TOKEN_IN_FRAGMENT`・`CORS_ORIGINS` より優先する。ほかの人に渡すときも、画面だけで設定できる）。
 
-```bash
-pnpm tsuzuri xserver:build --stage 2 --api https://<Worker のホスト> --out xserver-site
-```
+1. サーバーを選ぶ（静的なファイルが置ければよい）。置くファイルは、管理画面の「公開ページとドメイン」から、種類ごとに zip でダウンロードできる。
 
-- できるもの：`confirm/index.html`・`u/index.html`・`p/index.html`・`.htaccess`。外部のスクリプト・フォントは読み込まず、インラインのスクリプトは CSP のハッシュで許可する。
-- ページは URL の `#` の後ろからトークンを読み、本文（JSON）で API に送る。`#` の後ろはサーバーに送られないので、置いた先のアクセスログにも Referer にも残らない。読んだら、アドレス欄からも消す。
-- `.htaccess`：古いメールのリンク（`/u/<token>`）は `/u/#<token>` に移す。計測（`/c` `/o` `/d`）・Web 版・フォーム・ファイル・特商法の表記は Worker へ転送する。POST はメソッドを保つ 307。
-- Worker 側：`LINK_BASE_URL` をそのサイトに、`LINK_TOKEN_IN_FRAGMENT` を `true` に、`CORS_ORIGINS` にそのサイトのオリジンを入れる。ワンクリック配信停止のヘッダー（List-Unsubscribe）は、設定にかかわらず Worker に直接向く。
+   | 置き場所 | 転送の設定のファイル | 例 |
+   |---|---|---|
+   | Apache 互換 | `.htaccess` | Xserver・ロリポップ・さくらのレンタルサーバーなど |
+   | nginx | `tsuzuri-nginx.conf`（server ブロックに入れる） | VPS |
+   | Netlify・Cloudflare Pages | `_redirects`・`_headers` | |
+   | Vercel | `vercel.json` | |
 
-段階 1（転送だけ）の `.htaccess` は `--stage 1` で作る。
+   - 段階 1：転送だけ（すべてのリンクを、同じパスのままアプリへ）。
+   - 段階 2：確認・配信停止・配信設定のページ（`confirm/`・`u/`・`p/`）＋転送。ページは URL の `#` の後ろからトークンを読み、本文（JSON）で API に送る。`#` の後ろはサーバーに送られないので、置いた先のアクセスログにも Referer にも残らない。外部のスクリプト・フォントは読み込まず、インラインのスクリプトは CSP のハッシュで許可する。
+   - POST（フォームの送信・古いメールのワンクリック配信停止）は 307 で転送する（メソッドが変わらないように）。Netlify・Cloudflare Pages・Vercel はメソッドで分けられないので、転送はすべて 307 にしている。
+   - 手元で作るなら `pnpm tsuzuri site:build --stage 1|2 --target apache|nginx|netlify|vercel --api https://<Worker のホスト> --out <dir>`。
+2. DNS（どの DNS サービスでも同じ）：
+   - 本文のリンクに使うサブドメインを、ファイルを置いたサーバーに向ける（サーバーの案内どおり A／AAAA か CNAME）。
+   - そのサブドメインに MX・TXT など別のレコードがあるときは、CNAME を置けない（DNS の決まり）。A／AAAA を使う。
+   - 送信ドメインの DKIM（`…._domainkey` の CNAME）・MAIL FROM（`bounce` の MX と TXT）・DMARC（`_dmarc` の TXT）には触れない。
+   - サーバーで https（無料の証明書など）を有効にする。
+3. 管理画面の「公開ページとドメイン」で本文のリンクの URL を入れ、「置いたファイルを確かめる」を押す。段階 2 のページを置いたら、「`/u/#…` の形にする」をオンにする。本文のリンクのサイトのオリジンは、自動で CORS に入る。
+4. ワンクリック配信停止のヘッダー（List-Unsubscribe）とフォームの送信先は、設定にかかわらずアプリ（workers.dev）に直接向く。
+
+GitHub Pages のように転送の設定ができない置き場所では、段階 1・2 とも使えない（古いメールのリンクが動かないため）。
 
 ## 毎分・毎晩の処理
 

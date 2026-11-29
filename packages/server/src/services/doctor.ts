@@ -5,7 +5,7 @@ import {
   GetEmailIdentityCommand,
 } from "@aws-sdk/client-sesv2";
 import { missingCommerceFields } from "@tsuzuri/core";
-import { missingLegalFields, type AppContext } from "../context.js";
+import { linkBase, missingLegalFields, type AppContext } from "../context.js";
 
 /**
  * 本番前の自己点検（SES の本番申請の前に、チェックリストを機械的に確かめる）。
@@ -55,9 +55,15 @@ export async function runDoctor(ctx: AppContext, opts: DoctorOptions = {}): Prom
   );
   out.push(ctx.secret.length >= 32 && !ctx.secret.startsWith("local-development") ? ok("署名用の鍵", "設定済み") : fail("署名用の鍵", "TOKEN_SECRET が未設定か、開発用の値のまま"));
   out.push(ctx.admin ? ok("管理画面のログイン情報", "設定済み") : warn("管理画面のログイン情報", "pnpm tsuzuri admin:setup で設定する"));
+  out.push(
+    env.ADMIN_PATH?.trim()
+      ? ok("管理画面のパス", "ADMIN_PATH を設定済み（Cloudflare Access もこのパスにかける）")
+      : warn("管理画面のパス", "既定の /admin のまま。pnpm tsuzuri admin:path で作り、ADMIN_PATH に入れる"),
+  );
 
-  if (ctx.linkBaseUrl) {
-    out.push(/^https:\/\//.test(ctx.linkBaseUrl) ? ok("本文のリンクの URL", ctx.linkBaseUrl) : fail("本文のリンクの URL", `https で始まっていない：${ctx.linkBaseUrl}`));
+  const lb = linkBase(ctx);
+  if (lb !== ctx.publicBaseUrl) {
+    out.push(/^https:\/\//.test(lb) ? ok("本文のリンクの URL", lb) : fail("本文のリンクの URL", `https で始まっていない：${lb}`));
   }
 
   // ---- DB：Supabase のデータ API から表に触れないこと ----

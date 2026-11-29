@@ -1,8 +1,7 @@
 import { commerceDisclosureRows, createToken, escapeHtml, normalizeFields, PaymentSignatureError, renderEmail, suggestEmailFix, validateSubmission, verifyToken } from "@tsuzuri/core";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
-import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
-import { senderInfoUrl, url, type AppContext } from "../context.js";
+import { allowedCorsOrigins, ownOrigins, senderInfoUrl, url, type AppContext } from "../context.js";
 import { confirm, FORM_OPEN_SQL, subscribe, unsubscribe } from "../services/subscription.js";
 import { recordClick, recordDownload, recordOpen, recordRead } from "../services/tracking.js";
 import { listCustomVariables } from "../services/variables.js";
@@ -151,13 +150,30 @@ export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): 
   // 管理画面だけの Worker では、読者向けのページを出さない
   if (opts.surfaces?.public === false) app.use("*", async (c) => c.text("not found", 404));
 
-  if (opts.corsOrigins?.length) {
-    const allowed = new Set(opts.corsOrigins);
-    // credentials なし（Cookie を送らせない）。許したオリジンにだけ応答を読ませる
-    const policy = cors({ origin: (o) => (allowed.has(o) ? o : null), allowMethods: ["GET", "POST"], allowHeaders: ["Content-Type", "Accept"], maxAge: 600 });
-    app.use("/f/*", policy);
-    app.use("/api/*", policy);
-  }
+  // 別のサイトのページから API とフォームの送信を呼べるようにする（credentials なし＝Cookie を送らせない）。
+  // 許すのは、環境変数 CORS_ORIGINS・管理画面の設定・本文のリンクのサイトのオリジン
+  const corsPolicy: MiddlewareHandler = async (c, next) => {
+    const origin = c.req.header("origin");
+    const ctx = await getCtx();
+    const ok = origin && allowedCorsOrigins(ctx, opts.corsOrigins ?? []).has(origin) ? origin : undefined;
+    if (c.req.method === "OPTIONS") {
+      if (!ok) return c.body(null, 204);
+      return c.body(null, 204, {
+        "Access-Control-Allow-Origin": ok,
+        "Access-Control-Allow-Methods": "GET, POST",
+        "Access-Control-Allow-Headers": "Content-Type, Accept",
+        "Access-Control-Max-Age": "600",
+        Vary: "Origin",
+      });
+    }
+    await next();
+    if (ok) {
+      c.header("Access-Control-Allow-Origin", ok);
+      c.header("Vary", "Origin", { append: true });
+    }
+  };
+  app.use("/f/*", corsPolicy);
+  app.use("/api/*", corsPolicy);
   registerReaderApi(app, getCtx, { enqueue: opts.enqueue });
 
   // 自分で配る保存先（VPS のディスク、R2）に置いた特典ファイル（署名付き・期限付きのリンクでだけ配る）
@@ -223,7 +239,7 @@ export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): 
     // 埋め込みを許可したサイト以外からの送信を拒否（自前のフォームページは常に許可）
     if (form.allowed_origins.length > 0) {
       const origin = requestOrigin(c);
-      const own = [ctx.publicBaseUrl, ctx.linkBaseUrl].filter((u): u is string => Boolean(u)).map((u) => new URL(u).origin);
+      const own = ownOrigins(ctx);
       if (!origin || (!own.includes(origin) && !form.allowed_origins.includes(origin))) {
         return wantsJson ? c.json({ ok: false, error: "origin" }, 403) : c.html(messagePage("送信できません", "このページからは登録できません。"), 403);
       }

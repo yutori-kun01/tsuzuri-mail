@@ -27,6 +27,12 @@ export interface AppSettings {
   usdJpy?: number;
   /** 特定商取引法に基づく表記（/legal/commerce に自動で出す。商品を売るときに入れる） */
   commerce?: CommerceDisclosure;
+  /** メール本文のリンクの基点（管理画面の「公開ページとドメイン」で入れる。環境変数 LINK_BASE_URL より優先） */
+  linkBaseUrl?: string;
+  /** 確認・配信停止・配信設定のリンクを /u/#<token> の形にする（静的なページを置いたとき） */
+  linkTokenInFragment?: boolean;
+  /** 別のサイトのページから API を呼ぶときに許すオリジン（環境変数 CORS_ORIGINS に足される） */
+  corsOrigins?: string[];
 }
 
 /** SES の送信ドメイン（ID）の状態。管理画面の「送信ドメイン」で表示する */
@@ -114,14 +120,50 @@ export function url(ctx: AppContext, path: string): string {
   return `${ctx.publicBaseUrl}${path}`;
 }
 
-/** メール本文や、読者に見せるために貼る URL（LINK_BASE_URL があればそちら） */
+/** メール本文のリンクの基点（管理画面の設定 → 環境変数 → アプリの URL の順） */
+export function linkBase(ctx: AppContext): string {
+  return (ctx.settings.linkBaseUrl?.trim() || ctx.linkBaseUrl || ctx.publicBaseUrl).replace(/\/$/, "");
+}
+
+/** メール本文や、読者に見せるために貼る URL */
 export function linkUrl(ctx: AppContext, path: string): string {
-  return `${ctx.linkBaseUrl || ctx.publicBaseUrl}${path}`;
+  return `${linkBase(ctx)}${path}`;
+}
+
+/** 本文のリンクを、アプリとは別のサイトに向けているか */
+export function hasSeparateLinkSite(ctx: AppContext): boolean {
+  return new URL(linkBase(ctx)).origin !== new URL(ctx.publicBaseUrl).origin;
 }
 
 /** 読者に見せるページ（確認・配信停止・配信設定）へのリンク */
 export function readerPageUrl(ctx: AppContext, page: "confirm" | "u" | "p", token: string): string {
-  return ctx.linkTokenInFragment && ctx.linkBaseUrl ? linkUrl(ctx, `/${page}/#${token}`) : linkUrl(ctx, `/${page}/${token}`);
+  const fragment = ctx.settings.linkTokenInFragment ?? ctx.linkTokenInFragment ?? false;
+  return fragment && hasSeparateLinkSite(ctx) ? linkUrl(ctx, `/${page}/#${token}`) : linkUrl(ctx, `/${page}/${token}`);
+}
+
+/** 自分のサイトとして扱うオリジン（アプリと、本文のリンクのサイト） */
+export function ownOrigins(ctx: AppContext): string[] {
+  return [...new Set([ctx.publicBaseUrl, linkBase(ctx)].filter(Boolean).map((u) => new URL(u).origin))];
+}
+
+/** API を呼んでよいほかのサイトのオリジン（環境変数・管理画面の設定・本文のリンクのサイト） */
+export function allowedCorsOrigins(ctx: AppContext, fromEnv: readonly string[] = []): Set<string> {
+  const set = new Set([...fromEnv, ...(ctx.settings.corsOrigins ?? [])]);
+  if (hasSeparateLinkSite(ctx)) set.add(new URL(linkBase(ctx)).origin);
+  return set;
+}
+
+/** オリジン（https://ホスト）として正しいか。正しければ形をそろえて返す */
+export function normalizeOrigin(v: string): string | undefined {
+  try {
+    const u = new URL(v.trim());
+    const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+    if (u.protocol !== "https:" && !(local && u.protocol === "http:")) return undefined;
+    if ((u.pathname !== "/" && u.pathname !== "") || u.search || u.hash || u.username || u.password) return undefined;
+    return u.origin;
+  } catch {
+    return undefined;
+  }
 }
 
 /** 特定電子メール法の表示に必要な項目のうち、未設定のもの */

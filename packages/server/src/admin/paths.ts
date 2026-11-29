@@ -39,3 +39,25 @@ export function A(path = ""): string {
 export function maskAdminPath(path: string): string {
   return path === base || path.startsWith(`${base}/`) ? `/(admin)${path.slice(base.length)}` : path;
 }
+
+/** タイプライター・原稿まわりの言葉（つづりらしさのため。秘密さは後ろのランダムな文字で持つ） */
+const WORDS = ["platen", "ribbon", "carriage", "typebar", "margin", "inkwell", "quill", "manuscript", "draft", "shosai", "genko", "fude"];
+const ALNUM = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"; // 見間違えやすい 0O1lI を除く
+
+/**
+ * 推測されにくい管理画面のパスを作る（例 /tsuzuri-platen-R7k2mQ9xLpWd）。
+ * ランダムな部分は 12 文字（約 70 ビット）。大文字・小文字・数字を必ず含める。
+ */
+export function generateAdminPath(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  for (;;) {
+    const bytes = random(13);
+    const word = WORDS[bytes[0]! % WORDS.length]!;
+    // 偏りを避けるため、文字数の倍数に収まる値だけを使う
+    const limit = 256 - (256 % ALNUM.length);
+    const chars = [...bytes.subarray(1)].filter((b) => b < limit).map((b) => ALNUM[b % ALNUM.length]);
+    if (chars.length < 12) continue;
+    const tail = chars.slice(0, 12).join("");
+    if (!/[A-Z]/.test(tail) || !/[a-z]/.test(tail) || !/[0-9]/.test(tail)) continue;
+    return `/tsuzuri-${word}-${tail}`;
+  }
+}

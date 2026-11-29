@@ -74,7 +74,7 @@ ${table(s.items, g?.id ?? "")}</section>`;
         })
         .join("\n")
     : table(o.items, "");
-  return `<p id="order-status" class="muted order-status" aria-live="polite"></p><div id="grouped" data-kind="${o.kind}">${inner}</div>${DRAG_SCRIPT}`;
+  return `<p id="order-status" class="muted order-status" aria-live="polite"></p><div id="grouped" data-kind="${o.kind}">${inner}</div>${DRAG_SCRIPT()}`;
 }
 
 const GROUP_STYLE = `<style>
@@ -105,7 +105,7 @@ const GROUP_STYLE = `<style>
 </style>`;
 
 /** ドラッグで行・グループを並べ替え、終わったら並び全体を保存する */
-const DRAG_SCRIPT = `<script>(function(){
+const DRAG_SCRIPT = () => `<script>(function(){
 var root=document.getElementById('grouped');if(!root)return;var st=document.getElementById('order-status');var drag=null,type=null,before='';
 function state(){var p=new URLSearchParams();p.append('kind',root.dataset.kind);root.querySelectorAll('[data-gid]').forEach(function(c){p.append('groups',c.dataset.gid)});root.querySelectorAll('tbody[data-group]').forEach(function(tb){tb.querySelectorAll('tr[data-id]').forEach(function(tr){p.append('items',tr.dataset.id+':'+tb.dataset.group)})});return p}
 function refresh(){root.querySelectorAll('tbody[data-group]').forEach(function(tb){var n=tb.querySelectorAll('tr[data-id]').length;var hint=tb.querySelector('.drop-hint');if(hint)hint.hidden=n>0;var card=tb.closest('.group-card');var cnt=card&&card.querySelector('.count');if(cnt)cnt.textContent=n})}

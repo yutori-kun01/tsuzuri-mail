@@ -1,7 +1,8 @@
 // tsuzuri-mail の Cloudflare Workers 設定（本番の標準構成）。手順は docs/cloudflare.md、移行は docs/migration-workers.md。
 //
 // 1 つの Worker（tsuzuri）に、読者向けページ・読者向けの API・決済の Webhook・管理画面（/admin）・毎分/毎晩の処理を載せる。
-// Cloudflare Access は /admin のパスだけにかける（Worker 全体にかけると、フォームや配信停止が止まる）。
+// 管理画面のパスは ADMIN_PATH（pnpm tsuzuri admin:path で作る推測されにくいパス）。
+// Cloudflare Access はそのパスだけにかける（Worker 全体にかけると、フォームや配信停止が止まる）。
 // ACCESS_TEAM_DOMAIN と ACCESS_AUD を入れると、Worker 側でも Access の JWT を確かめる（パスの書き方の違いですり抜けられないように）。
 // 管理画面を別の Worker に分ける場合は docs/cloudflare.md の「管理画面を別の Worker にする」。
 //
@@ -28,9 +29,12 @@
 
   "vars": {
     "SURFACES": "public,admin",
+    // 管理画面のパス（例 /tsuzuri-platen-R7k2mQ9xLpWd）。pnpm tsuzuri admin:path で作って入れる。空なら /admin
+    "ADMIN_PATH": "",
     // この Worker の workers.dev の URL（末尾スラッシュなし）。初回のデプロイで表示される URL を入れる
     "PUBLIC_BASE_URL": "https://tsuzuri.example.workers.dev",
-    // メール本文のリンクの基点（任意）。空なら PUBLIC_BASE_URL。段階 1 で転送用のサブドメインを使うならその URL
+    // 次の 3 つは、管理画面の「公開ページとドメイン」でも設定できる（画面の設定が優先）
+    // メール本文のリンクの基点（任意）。空なら PUBLIC_BASE_URL
     "LINK_BASE_URL": "",
     // 段階 2（LINK_BASE_URL に静的なページを置いたあと）に "true"：確認・配信停止・配信設定のリンクを /u/#<token> の形にする
     "LINK_TOKEN_IN_FRAGMENT": "false",
@@ -44,7 +48,7 @@
     "SEND_WINDOW_SECONDS": "45",
     "PRIVACY_URL": "",
     "BACKUP_KEEP_DAYS": "30",
-    // Cloudflare Access（Zero Trust）のチームのドメイン（例 xxx.cloudflareaccess.com）と、/admin のアプリケーションの AUD タグ
+    // Cloudflare Access（Zero Trust）のチームのドメイン（例 xxx.cloudflareaccess.com）と、管理画面のパスのアプリケーションの AUD タグ
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
     // パスキーを登録したら "off" にすると、パスワード＋認証アプリのログインを止められる
