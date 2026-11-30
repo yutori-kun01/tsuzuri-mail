@@ -132,7 +132,13 @@ describe("per-form pages and security", () => {
     const snippet = await (await app.request("/f/camp/embed")).text();
     expect(snippet).toContain('<form class="tsuzuri-form" method="post" action="https://mail.example.com/f/camp">');
     expect(snippet).toContain('name="website"');
-    expect(snippet).toContain(">受け取る</button>");
+    expect(snippet).toContain('>受け取る</button>');
+    // LP作成ツールの Bootstrap に合わせた書き方
+    expect(snippet).toContain('<div class="card-body">');
+    expect(snippet).toContain('<label class="font-weight-bold tsuzuri-label" for="tz-email">メールアドレス <span class="badge badge-danger tsuzuri-badge">必須</span></label>');
+    expect(snippet).toContain('id="tz-email" type="email" name="email"');
+    expect(snippet).toContain('class="btn btn-block btn-success btn-lg tsuzuri-button"');
+    expect(snippet).toContain('badge-secondary tsuzuri-badge">任意</span>');
   });
 
   it("caps confirmation mails per address per day", async () => {
@@ -183,7 +189,8 @@ describe("form fields and acceptance window", () => {
     expect(html).toContain('type="checkbox" name="likes" value="AI"');
     expect(html).toContain('type="hidden" name="src" value="blog"');
     const snippet = await (await app.request("/f/news/embed")).text();
-    expect(snippet).toContain('<select class="tsuzuri-input" name="job" required>');
+    expect(snippet).toContain('<select class="form-control tsuzuri-input" id="tz-job" name="job" required>');
+    expect(snippet).toContain('for="tz-job">職業 <span class="badge badge-danger tsuzuri-badge">必須</span>');
   });
 
   it("saves the values as reader attributes", async () => {

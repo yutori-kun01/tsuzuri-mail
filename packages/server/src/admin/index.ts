@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { missingLegalFields, refreshSettings, type AppContext, type AppSettings } from "../context.js";
 import { defaultScoreSettings, validateCustomKey, type ScoreSettings } from "@tsuzuri/core";
 import { unsubscribe } from "../services/subscription.js";
+import { contactDeletionImpact, deleteContact } from "../services/deletion.js";
 import { deleteCustomVariable, setCustomVariable } from "../services/variables.js";
 import { loadScoreSettings } from "../services/scoring.js";
 import { audit, endSession, login, requireAdmin, startSession } from "./auth.js";
@@ -24,7 +25,7 @@ import { logViewTabs, registerMailLogs } from "./logs.js";
 import { htmxScriptPath, icon } from "./icons.js";
 import { ICON_180_PNG_BASE64, ICON_192_PNG_BASE64, ICON_512_PNG_BASE64 } from "./app-icons.js";
 import { APP_THEME_COLOR, BRAND } from "../ui/theme.js";
-import { ADMIN_CSP, adminPage, avatar, delta, donut, emptyState, h, jst, kpiCard, legend, lineChart, linkButton, loginPage, pageHeader, pct, ring, statusPill, tabs, tagPicker, tierPill, TIERS } from "./ui.js";
+import { ADMIN_CSP, adminPage, avatar, delta, donut, emptyState, h, jst, kpiCard, legend, lineChart, linkButton, loginPage, modal, pageHeader, pct, ring, statusPill, tabs, tagPicker, tierPill, TIERS } from "./ui.js";
 
 export interface AdminOptions {
   /** 確認メールなど、すぐ送るべき送信記録をキューに積む */
@@ -437,6 +438,24 @@ ${rows
       [r.id],
     );
     const b = latest?.breakdown;
+    const impact = await contactDeletionImpact(ctx, r.id);
+    const optedOut = ["unsubscribed", "complained", "bounced"].includes(r.status) || channels.some((x) => x.status !== "active");
+    // 1 回目：この画面で内容を確かめてチェックを入れる。2 回目：送信時にもう一度たずねる
+    const delDialog = modal({
+      id: "del-reader",
+      title: "読者を削除",
+      body: `<form method="post" action="/admin/readers/${h(r.id)}/delete" onsubmit="return confirm('本当に削除しますか？この操作は元に戻せません。')">
+<p style="margin-top:0">「${h(impact?.address ?? "この読者")}」を完全に削除します。<b>元に戻せません。</b></p>
+<ul class="impact">
+<li>送信記録 ${impact?.sent ?? 0} 件、行動の履歴 ${impact?.events ?? 0} 件、タグ・シナリオの進み具合も消えます。</li>
+<li>同意の記録 ${impact?.consents ?? 0} 件も消えます。</li>
+${impact?.queued ? `<li>送信待ちの ${impact.queued} 通は送りません。</li>` : ""}
+${optedOut ? "<li><b>この読者は配信停止・苦情・不達の記録があります。</b>削除すると、同じアドレスを CSV などで取り込み直したときに区別できず、送ってしまうおそれがあります。</li>" : ""}
+</ul>
+<p class="muted">メールを止めたいだけなら「配信停止にする」を使ってください（記録が残ります）。</p>
+<label class="choice"><input type="checkbox" name="confirm" value="yes" required> 元に戻せないことを確認しました</label>
+<div class="actions"><button type="button" class="sub" data-close>やめる</button><button type="submit" class="danger">${icon("trash", 14)}削除する</button></div></form>`,
+    });
     const EVENT: Record<string, string> = {
       delivered: "配達", open: "開封", click: "クリック", read: "読了", goal: "目標行動", reply: "返信", bounce: "バウンス",
       complaint: "苦情", unsubscribe: "配信停止", subscribe: "登録", resubscribe: "再登録",
@@ -458,7 +477,8 @@ ${b ? `<p class="muted">スコアの内訳（${h(latest!.day)}）：行動点 ${
 <div class="actions">
 ${r.status === "active" || r.status === "pending" || r.status === "paused" ? `<form method="post" action="/admin/readers/${h(r.id)}/unsubscribe" class="inline" onsubmit="return confirm('この読者を配信停止にしますか？')"><button class="danger" type="submit">配信停止にする</button></form>` : ""}
 ${r.status === "paused" || r.status === "stopped" ? `<form method="post" action="/admin/readers/${h(r.id)}/resume" class="inline"><button class="sub" type="submit">配信を再開する</button></form>` : ""}
-</div></div>
+<button type="button" class="sub" data-dialog="del-reader">${icon("trash", 14)}読者を削除</button>
+</div></div>${delDialog}
 <h2>タグ</h2><div class="card">
 ${tags.map((t) => `<form method="post" action="/admin/readers/${h(r.id)}/tags/${h(t.id)}/delete" class="inline"><span class="pill">${h(t.name)}<button class="sub" style="border:0;padding:0 0 0 6px" title="外す">×</button></span></form>`).join("") || '<span class="muted">なし</span>'}
 <form method="post" action="/admin/readers/${h(r.id)}/tags"><label>付けるタグを選ぶ（押して選び、「付ける」）</label>
@@ -494,6 +514,17 @@ ${events
     await unsubscribe(ctx, c.req.param("id"));
     await audit(ctx.db, "reader.unsubscribe", c.req.param("id"));
     return back(c, `/admin/readers/${c.req.param("id")}`, "ok", "配信停止にしました");
+  });
+
+  app.post("/readers/:id/delete", async (c) => {
+    const ctx = await getCtx();
+    const id = c.req.param("id");
+    const f = await readForm(c);
+    if (one(f, "confirm") !== "yes") return back(c, `/admin/readers/${id}`, "err", "削除の確認にチェックを入れてください");
+    const ok = await deleteContact(ctx, id);
+    if (!ok) return back(c, "/admin/readers", "err", "読者が見つかりません");
+    await audit(ctx.db, "reader.delete", id);
+    return back(c, "/admin/readers", "ok", "読者を削除しました");
   });
 
   app.post("/readers/:id/resume", async (c) => {

@@ -499,3 +499,30 @@ describe("admin groups", () => {
     expect(page.indexOf('id="grouped"')).toBeLessThan(page.indexOf("メルマガだけのフォームを作る"));
   });
 });
+
+describe("reader deletion", () => {
+  it("deletes a reader only after the confirmation box is checked", async () => {
+    const cookie = await loginCookie();
+    await importContacts(env.ctx.db, "email\nd@example.com\nkeep@example.com\n", { label: "old", evidence: "test" });
+    const [c] = await env.ctx.db.query<{ id: string }>("SELECT contact_id AS id FROM channels WHERE address = 'd@example.com'");
+    await post(`/admin/readers/${c!.id}/tags`, { newTags: "消すタグ" }, cookie);
+    const page = await (await get(`/admin/readers/${c!.id}`, cookie)).text();
+    expect(page).toContain('data-dialog="del-reader"');
+    expect(page).toContain(`action="/admin/readers/${c!.id}/delete"`);
+    expect(page).toContain("confirm(");
+    expect(page).toContain('name="confirm" value="yes" required');
+
+    // チェックなしでは消さない
+    const refused = await post(`/admin/readers/${c!.id}/delete`, {}, cookie);
+    expect(refused.status).toBe(303);
+    expect((await env.ctx.db.query("SELECT 1 FROM contacts WHERE id = $1", [c!.id])).length).toBe(1);
+
+    const res = await post(`/admin/readers/${c!.id}/delete`, { confirm: "yes" }, cookie);
+    expect(res.status).toBe(303);
+    expect((await env.ctx.db.query("SELECT 1 FROM contacts WHERE id = $1", [c!.id])).length).toBe(0);
+    expect((await env.ctx.db.query("SELECT 1 FROM channels WHERE address = 'd@example.com'")).length).toBe(0);
+    // ほかの読者は残る
+    expect((await env.ctx.db.query("SELECT 1 FROM channels WHERE address = 'keep@example.com'")).length).toBe(1);
+    expect((await env.ctx.db.query("SELECT 1 FROM consents")).length).toBe(1);
+  });
+});

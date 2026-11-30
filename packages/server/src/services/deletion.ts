@@ -100,3 +100,40 @@ export async function deleteSequence(ctx: AppContext, sequenceId: string, withFo
     return true;
   });
 }
+
+export interface ContactDeletionImpact {
+  address: string | null;
+  status: string;
+  sent: number;
+  queued: number;
+  consents: number;
+  events: number;
+}
+
+export async function contactDeletionImpact(ctx: AppContext, contactId: string): Promise<ContactDeletionImpact | undefined> {
+  const [r] = await ctx.db.query<ContactDeletionImpact>(
+    `SELECT (SELECT address FROM channels ch WHERE ch.contact_id = c.id AND ch.kind = 'email' LIMIT 1) AS address,
+            c.status,
+            (SELECT count(*) FROM messages m WHERE m.contact_id = c.id AND m.sent_at IS NOT NULL)::int AS sent,
+            (SELECT count(*) FROM messages m WHERE m.contact_id = c.id AND m.status = 'queued')::int AS queued,
+            (SELECT count(*) FROM consents co JOIN channels ch ON ch.id = co.channel_id WHERE ch.contact_id = c.id)::int AS consents,
+            (SELECT count(*) FROM events e WHERE e.contact_id = c.id)::int AS events
+       FROM contacts c WHERE c.id::text = $1`,
+    [contactId],
+  );
+  return r;
+}
+
+/**
+ * 読者を完全に削除する。送信記録・行動の履歴・タグ・同意の記録もすべて消え、元に戻せない。
+ * 同意の記録は channels の削除を止める（RESTRICT）ので、先に消す。
+ */
+export async function deleteContact(ctx: AppContext, contactId: string): Promise<boolean> {
+  return ctx.db.transaction(async (tx) => {
+    const [c] = await tx.query<{ id: string }>("SELECT id FROM contacts WHERE id::text = $1 FOR UPDATE", [contactId]);
+    if (!c) return false;
+    await tx.query("DELETE FROM consents WHERE channel_id IN (SELECT id FROM channels WHERE contact_id = $1)", [c.id]);
+    await tx.query("DELETE FROM contacts WHERE id = $1", [c.id]);
+    return true;
+  });
+}

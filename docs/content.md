@@ -100,7 +100,7 @@ URL はすべて `https://` で始める。
 pnpm tsuzuri form:embed <slug>
 ```
 
-出力された `<form>...</form>` を、ブログや LP の HTML にそのまま貼る。見た目は貼り付け先の CSS で整える（`tsuzuri-form`・`tsuzuri-input`・`tsuzuri-button` のクラスが付いている）。名前欄が不要なら `--no-name`。
+出力された `<form>...</form>` を、ブログや LP の HTML にそのまま貼る。LP作成ツールでよく使われる Bootstrap の書き方（`card-body`・`form-group`・`form-control`・`btn btn-success` と「必須」「任意」のバッジ）で出力するので、Bootstrap を読み込んだページならそのまま整って見える。`tsuzuri-form`・`tsuzuri-input`・`tsuzuri-button` などのクラスも付いているので、貼り付け先の CSS で上書きもできる。名前欄が不要なら `--no-name`。
 デプロイ後は `https://mail.example.com/f/<slug>/embed` でも同じものが表示される。
 
 ## 配信設定（読者が選べること）

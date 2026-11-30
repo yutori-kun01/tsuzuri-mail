@@ -63,7 +63,7 @@
 | 送信者情報 | 送信者・住所・問い合わせ先（特定電子メール法の表示） |
 | Web 版（メールをブラウザで読む） | 本文。最後まで読むと読了として記録 |
 | エラー類 | 「リンクが無効です」「見つかりません」「ダウンロードできません」など |
-| 埋め込みフォーム | 他サイトに貼る HTML。見た目は貼り先のサイトの CSS に任せ、クラス名（tsuzuri-form / tsuzuri-label / tsuzuri-input / tsuzuri-button）だけ付けている |
+| 埋め込みフォーム | 他サイトに貼る HTML。Bootstrap の書き方（card-body / form-group / form-control / btn・必須/任意バッジ）にそろえ、tsuzuri-form / tsuzuri-label / tsuzuri-input / tsuzuri-button のクラスも付けている |
 
 ### 3-3. メール本文
 - 最大幅 600px、白い本文、本文 16px・行間 1.9。

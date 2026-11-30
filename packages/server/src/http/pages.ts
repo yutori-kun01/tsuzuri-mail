@@ -152,20 +152,66 @@ ${privacy}`,
 
 /**
  * 他サイトに貼る埋め込み用フォームの HTML。
- * 見た目は貼り付け先のサイトの CSS に任せ、クラス名だけ付ける（tsuzuri-form など）。
+ * 多くのLP作成ツールが読み込んでいる Bootstrap の書き方（card-body / form-group / form-control / btn）にそろえ、
+ * 貼るだけで整って見えるようにする。tsuzuri- のクラス名も残すので、貼り付け先の CSS で上書きもできる。
+ * 項目ごとに「必須」「任意」のバッジを付け、label と入力欄は for / id で結ぶ。
  */
 export function embedSnippet(opts: { action: string; buttonLabel?: string; withName?: boolean; fields?: readonly FormField[]; route?: string }): string {
-  const fields = (opts.fields ?? DEFAULT_FIELDS).filter((f) => !(opts.withName === false && f.key === NAME_FIELD_KEY));
-  const extra =
-    fieldInputs(fields, "embed")
-      .split("\n")
-      .filter(Boolean)
-      .map((l) => `\n  ${l}`)
-      .join("") + (opts.route ? `\n  <input type="hidden" name="r" value="${escapeHtml(opts.route)}">` : "");
-  return `<form class="tsuzuri-form" method="post" action="${escapeHtml(opts.action)}">
-  <label class="tsuzuri-label">メールアドレス<input class="tsuzuri-input" name="email" type="email" required maxlength="254" autocomplete="email"></label>${extra}
-  <input name="website" style="position:absolute;left:-9999px" tabindex="-1" autocomplete="off" aria-hidden="true">
-  <button class="tsuzuri-button" type="submit">${escapeHtml(opts.buttonLabel ?? "登録する")}</button>
+  const e = escapeHtml;
+  const fields = (opts.fields ?? DEFAULT_FIELDS).filter((f) => f.enabled && !(opts.withName === false && f.key === NAME_FIELD_KEY));
+  const badge = (required: boolean) =>
+    required ? ' <span class="badge badge-danger tsuzuri-badge">必須</span>' : ' <span class="badge badge-secondary tsuzuri-badge">任意</span>';
+  const label = (forId: string, text: string, required: boolean) =>
+    `<label class="font-weight-bold tsuzuri-label" for="${forId}">${e(text)}${badge(required)}</label>`;
+  const group = (inner: string) => `        <div class="form-group tsuzuri-group">\n${inner}\n        </div>`;
+  const blocks: string[] = [
+    group(
+      `            ${label("tz-email", "メールアドレス", true)}\n            <input class="form-control tsuzuri-input" required id="tz-email" type="email" name="email" value="" maxlength="254" autocomplete="email">`,
+    ),
+  ];
+  const hidden: string[] = [];
+  for (const f of fields) {
+    const id = `tz-${f.key}`;
+    const req = f.required ? " required" : "";
+    if (f.type === "hidden") {
+      hidden.push(`        <input type="hidden" name="${e(f.key)}" value="${e(f.defaultValue)}">`);
+      continue;
+    }
+    if (f.type === "radio" || f.type === "checkbox") {
+      const items = f.options
+        .map(
+          (o, i) =>
+            `            <div class="form-check tsuzuri-choice"><input class="form-check-input" type="${f.type}" id="${id}-${i}" name="${e(f.key)}" value="${e(o)}"${f.type === "radio" ? req : ""}><label class="form-check-label" for="${id}-${i}">${e(o)}</label></div>`,
+        )
+        .join("\n");
+      blocks.push(
+        `        <fieldset class="form-group tsuzuri-group">\n            <legend class="col-form-label font-weight-bold tsuzuri-label">${e(f.label)}${badge(f.required)}</legend>\n${items}\n        </fieldset>`,
+      );
+      continue;
+    }
+    const isName = f.key === NAME_FIELD_KEY;
+    const max = isName ? 40 : 500;
+    let control: string;
+    if (f.type === "select") {
+      control = `<select class="form-control tsuzuri-input" id="${id}" name="${e(f.key)}"${req}><option value="">選んでください</option>${f.options.map((o) => `<option${o === f.defaultValue ? " selected" : ""}>${e(o)}</option>`).join("")}</select>`;
+    } else if (f.type === "textarea") {
+      control = `<textarea class="form-control tsuzuri-input" id="${id}" name="${e(f.key)}" rows="4" maxlength="${max}"${req}>${e(f.defaultValue)}</textarea>`;
+    } else {
+      const type = f.type === "number" ? "number" : f.type === "date" ? "date" : "text";
+      const auto = isName ? ' autocomplete="nickname"' : "";
+      control = `<input class="form-control tsuzuri-input"${req} id="${id}" type="${type}" name="${e(f.key)}" value="${e(f.defaultValue)}"${type === "text" ? ` maxlength="${max}"` : ""}${auto}>`;
+    }
+    blocks.push(group(`            ${label(id, f.label, f.required)}\n            ${control}`));
+  }
+  if (opts.route) hidden.push(`        <input type="hidden" name="r" value="${e(opts.route)}">`);
+  // 迷惑登録よけ（人には見えない欄。入力があれば登録しない）
+  hidden.push('        <input name="website" style="position:absolute;left:-9999px" tabindex="-1" autocomplete="off" aria-hidden="true">');
+  return `<form class="tsuzuri-form" method="post" action="${e(opts.action)}">
+    <div class="card-body">
+${blocks.join("\n")}
+${hidden.join("\n")}
+        <button class="btn btn-block btn-success btn-lg tsuzuri-button" type="submit">${e(opts.buttonLabel ?? "登録する")}</button>
+    </div>
 </form>`;
 }
 
