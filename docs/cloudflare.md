@@ -36,11 +36,11 @@ VPS を使わずに、Cloudflare Workers で動かす構成。DB は Supabase �
 
 ## 無料プランと有料プラン
 
-Workers の無料プランは、1 回の処理で使える CPU 時間が 10ms、外部へのリクエストが 50 回まで。そのため無料プラン向けの設定（`wrangler.jsonc` の「無料プラン向け」）では、次のように動きを変えている。
+Workers の無料プランは、1 回の処理で使える CPU 時間が 10ms、外部へのリクエストが 50 回まで。`wrangler.jsonc` の `vars.WORKERS_PLAN` 1 つで、無料プラン向け（`free`、既定）と有料プラン向け（`paid`）の動きを切り替える。
 
-| 項目 | 無料プラン向けの設定 | 有料プラン（Workers Paid） |
+| 項目 | `WORKERS_PLAN=free` | `WORKERS_PLAN=paid`（Workers Paid） |
 | --- | --- | --- |
-| 管理画面のログイン | パスキーだけ（`ADMIN_LOGIN=passkey`）。パスワードのハッシュ（scrypt）は CPU を使いすぎるため使わない。最初のパスキーは `pnpm tsuzuri admin:passkey-link` のリンクから登録する | パスワード＋認証アプリ、とパスキー |
+| 管理画面のログイン | パスキーだけ。パスワードのハッシュ（scrypt）は CPU を使いすぎるため、秘密値を入れていても使わない。最初のパスキーは `pnpm tsuzuri admin:passkey-link` のリンクから登録する | パスキー。`ADMIN_PASSWORD_HASH` と `ADMIN_TOTP_SECRET` を入れれば、パスワード＋認証アプリも |
 | 毎分の送信 | 1 回 25 通まで（`MAX_SENDS_PER_RUN`）。1 日あたりの上限はおよそ 36,000 通 | `SEND_BUDGET_SECONDS` 秒の間、SES のレートで送る |
 | SES のイベントの取り込み | 1 回 9 件まで（`MAX_SES_EVENTS_PER_RUN`） | 制限なし |
 | 読者スコア | 毎晩 3:00 に始めて、毎分 20 人ずつ（`SCORE_BATCH_PER_RUN`） | 毎晩 3:00 に全員 |
@@ -48,7 +48,9 @@ Workers の無料プランは、1 回の処理で使える CPU 時間が 10ms、
 
 無料プランでも、管理画面の重いページ（読者が多いときの分析、データの引き継ぎなど）は CPU 時間を超えることがある。`npx wrangler tail` に `exceeded CPU` などが出るようになったら、有料プランに切り替える。
 
-**有料プランへの切り替え**：`wrangler.jsonc` で `limits` と `BACKUPS` の行のコメントを外し、vars の「無料プラン向け」の 4 つを消す。`tsuzuri-backups` のバケットを作り、パスワードでもログインしたいときは手順 6 の `ADMIN_PASSWORD_HASH` と `ADMIN_TOTP_SECRET` を入れてから `pnpm cf:deploy`。
+**有料プランへの切り替え**：Cloudflare で Workers Paid を契約し、`wrangler.jsonc` の `WORKERS_PLAN` を `"paid"` にしてデプロイする（GitHub 連携なら push するだけ）。毎晩のバックアップも使うなら、`tsuzuri-backups` のバケットを作って `BACKUPS` の行のコメントを外す。パスワードでもログインしたいときは、手順 6 の `ADMIN_PASSWORD_HASH` と `ADMIN_TOTP_SECRET` を入れる。
+
+細かく変えたいときは、`MAX_SENDS_PER_RUN`（毎分の送信数）、`MAX_SES_EVENTS_PER_RUN`、`SCORE_BATCH_PER_RUN`（毎分のスコア計算の人数）を vars に入れると、プランの既定より優先される。
 
 ## 初回の構築
 

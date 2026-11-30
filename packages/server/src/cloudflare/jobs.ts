@@ -74,18 +74,52 @@ export async function buildInvocation(env: Env): Promise<Invocation> {
   }
 }
 
-/** パスワード＋認証アプリ（両方あるとき）か、パスキーだけ（ADMIN_LOGIN=passkey）か */
-export function adminCredentials(env: Env): Pick<AppContext, "admin"> {
-  if (env.ADMIN_PASSWORD_HASH && env.ADMIN_TOTP_SECRET) {
-    return { admin: { passwordHash: env.ADMIN_PASSWORD_HASH, totpSecret: env.ADMIN_TOTP_SECRET } };
-  }
-  return env.ADMIN_LOGIN === "passkey" ? { admin: {} } : {};
-}
-
-/** 正の整数の設定。空・0 以下・数でないときは undefined（制限なし） */
+/** 正の整数の設定。空・0 以下・数でないときは undefined */
 function positiveInt(value: string | undefined): number | undefined {
   const n = Math.floor(Number(value));
   return value && Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/** Workers のプランごとの動き。WORKERS_PLAN で切り替え、個別の設定（MAX_SENDS_PER_RUN など）があればそちらを使う */
+export interface PlanLimits {
+  plan: "free" | "paid";
+  /** 毎分の処理 1 回で送る最大の通数 */
+  sendsPerRun: number;
+  /** 毎分の処理 1 回で取り込む SES のイベントの最大数 */
+  sesEventsPerRun: number;
+  /** 読者スコアを毎分この人数ずつ計算する。undefined なら毎晩に全員を一度に計算する */
+  scoreBatch: number | undefined;
+  /** パスワード（scrypt）でのログインを使えるか */
+  passwordLogin: boolean;
+  /** 毎晩、R2 にバックアップするか（BACKUPS のバインディングも要る） */
+  nightlyBackup: boolean;
+}
+
+/**
+ * 無料プラン（既定）：1 回の CPU 時間 10ms・外部へのリクエスト 50 回に収まるよう、少しずつ処理する。
+ * 有料プラン（WORKERS_PLAN=paid）：送信・スコア・バックアップをまとめて処理する。
+ */
+export function planLimits(env: Env): PlanLimits {
+  const paid = env.WORKERS_PLAN === "paid";
+  return {
+    plan: paid ? "paid" : "free",
+    sendsPerRun: positiveInt(env.MAX_SENDS_PER_RUN) ?? (paid ? Infinity : 25),
+    sesEventsPerRun: positiveInt(env.MAX_SES_EVENTS_PER_RUN) ?? (paid ? Infinity : 9),
+    scoreBatch: positiveInt(env.SCORE_BATCH_PER_RUN) ?? (paid ? undefined : 20),
+    passwordLogin: paid,
+    nightlyBackup: paid,
+  };
+}
+
+/**
+ * 管理画面のログイン。有料プランでパスワードと認証アプリの両方が入っていれば、それとパスキー。
+ * それ以外はパスキーだけ（最初のパスキーは pnpm tsuzuri admin:passkey-link のリンクから登録する）
+ */
+export function adminCredentials(env: Env): Pick<AppContext, "admin"> {
+  if (planLimits(env).passwordLogin && env.ADMIN_PASSWORD_HASH && env.ADMIN_TOTP_SECRET) {
+    return { admin: { passwordHash: env.ADMIN_PASSWORD_HASH, totpSecret: env.ADMIN_TOTP_SECRET } };
+  }
+  return { admin: {} };
 }
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
@@ -140,10 +174,11 @@ export async function everyMinute(ctx: AppContext, env: Env, started = Date.now(
   summary.broadcasts = (await launchDueBroadcasts(ctx)).length;
 
   // SES のバウンス・苦情（SNS → SQS）。配信停止を送信より先に反映するため、送る前に取り込む
-  summary.sesEvents = await drainSesEvents(ctx, env, started + budgetMs / 3, positiveInt(env.MAX_SES_EVENTS_PER_RUN) ?? Infinity);
+  const limits = planLimits(env);
+  summary.sesEvents = await drainSesEvents(ctx, env, started + budgetMs / 3, limits.sesEventsPerRun);
 
   const interval = sendInterval(env);
-  let remaining = positiveInt(env.MAX_SENDS_PER_RUN) ?? Infinity;
+  let remaining = limits.sendsPerRun;
   summary.sent = 0;
   while (Date.now() < deadline && remaining > 0) {
     await refreshSettings(ctx);
@@ -154,9 +189,8 @@ export async function everyMinute(ctx: AppContext, env: Env, started = Date.now(
     remaining -= r.tried;
   }
 
-  // 毎晩に始めたスコアの再計算を、少しずつ進める（SCORE_BATCH_PER_RUN を設定したときだけ）
-  const scoreBatch = positiveInt(env.SCORE_BATCH_PER_RUN);
-  if (scoreBatch) summary.scored = await continueScores(ctx, scoreBatch);
+  // 毎晩に始めたスコアの再計算を、少しずつ進める（無料プラン、または SCORE_BATCH_PER_RUN を設定したとき）
+  if (limits.scoreBatch) summary.scored = await continueScores(ctx, limits.scoreBatch);
 
   const stuck = await stuckSendingCount(ctx);
   if (stuck > 0) log("warning: messages stuck in sending", { count: stuck });
@@ -221,13 +255,14 @@ export async function continueScores(ctx: AppContext, limit: number): Promise<nu
 
 /** 毎晩の処理 */
 export async function nightly(ctx: AppContext, env: Env): Promise<void> {
-  if (positiveInt(env.SCORE_BATCH_PER_RUN)) {
+  const limits = planLimits(env);
+  if (limits.scoreBatch) {
     await startScores(ctx);
     log("scores started");
   } else {
     log("scores", { ...(await recomputeAllScores(ctx)) });
   }
-  if (env.BACKUPS) {
+  if (limits.nightlyBackup && env.BACKUPS) {
     const day = new Date(ctx.now().getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
     const counts = await exportAll(ctx.db, r2BackupWriter(env.BACKUPS, day), ctx.now());
     const removed = await pruneR2Backups(env.BACKUPS, Number(env.BACKUP_KEEP_DAYS ?? 30), ctx.now());

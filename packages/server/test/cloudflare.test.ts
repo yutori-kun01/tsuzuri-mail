@@ -4,7 +4,7 @@ import { awsClient, SesHttpProvider, sesHttpIdentityStatus, SqsHttp } from "../s
 import type { Env, R2Bucket, R2ObjectBody, RateLimiter } from "../src/cloudflare/bindings.js";
 import { cloudflareRateLimit } from "../src/cloudflare/ratelimit.js";
 import { pruneR2Backups, r2BackupWriter, R2FileStorage } from "../src/cloudflare/storage.js";
-import { adminCredentials, continueScores, everyMinute, nightly, sendInterval } from "../src/cloudflare/jobs.js";
+import { adminCredentials, continueScores, everyMinute, nightly, planLimits, sendInterval } from "../src/cloudflare/jobs.js";
 import { importContacts } from "../src/services/import.js";
 import { createEnv, type TestEnv } from "./helpers.js";
 
@@ -262,10 +262,36 @@ describe("everyMinute", () => {
     expect(await continueScores(ctx, 2)).toBe(0);
   });
 
-  it("ログインの設定：パスワード＋認証アプリか、パスキーだけか", () => {
-    expect(adminCredentials({ ADMIN_PASSWORD_HASH: "h", ADMIN_TOTP_SECRET: "t" } as Env)).toEqual({ admin: { passwordHash: "h", totpSecret: "t" } });
-    expect(adminCredentials({ ADMIN_LOGIN: "passkey" } as Env)).toEqual({ admin: {} });
-    expect(adminCredentials({} as Env)).toEqual({});
+  it("WORKERS_PLAN で、少しずつ処理するか（無料）、まとめて処理するか（有料）を切り替える", () => {
+    const env = (vars: Record<string, string>) => vars as unknown as Env;
+    expect(planLimits(env({}))).toEqual({ plan: "free", sendsPerRun: 25, sesEventsPerRun: 9, scoreBatch: 20, passwordLogin: false, nightlyBackup: false });
+    expect(planLimits(env({ WORKERS_PLAN: "paid" }))).toEqual({
+      plan: "paid",
+      sendsPerRun: Infinity,
+      sesEventsPerRun: Infinity,
+      scoreBatch: undefined,
+      passwordLogin: true,
+      nightlyBackup: true,
+    });
+    // 個別の設定はプランの既定より優先する
+    expect(planLimits(env({ MAX_SENDS_PER_RUN: "10", SCORE_BATCH_PER_RUN: "5" }))).toMatchObject({ sendsPerRun: 10, scoreBatch: 5 });
+    expect(planLimits(env({ WORKERS_PLAN: "paid", MAX_SENDS_PER_RUN: "100" })).sendsPerRun).toBe(100);
+  });
+
+  it("パスワードでのログインは有料プランだけ。それ以外はパスキーだけ", () => {
+    const pw = { ADMIN_PASSWORD_HASH: "h", ADMIN_TOTP_SECRET: "t" };
+    expect(adminCredentials({ ...pw, WORKERS_PLAN: "paid" } as unknown as Env)).toEqual({ admin: { passwordHash: "h", totpSecret: "t" } });
+    expect(adminCredentials(pw as unknown as Env)).toEqual({ admin: {} });
+    expect(adminCredentials({ WORKERS_PLAN: "paid" } as unknown as Env)).toEqual({ admin: {} });
+  });
+
+  it("有料プランでは、毎晩にスコアを全員分まとめて計算する", async () => {
+    const { ctx } = env;
+    await importContacts(ctx.db, "email\na@example.com\nb@example.com\nc@example.com\n", { label: "x", evidence: "e" });
+    await nightly(ctx, { WORKERS_PLAN: "paid" } as unknown as Env);
+    const [r] = await ctx.db.query<{ n: number }>("SELECT count(DISTINCT contact_id)::int AS n FROM score_history");
+    expect(r!.n).toBe(3);
+    expect(await ctx.db.query("SELECT * FROM job_cursors")).toEqual([]);
   });
 
   it("送信レートから間隔を決める", () => {
