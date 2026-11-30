@@ -29,14 +29,30 @@ VPS を使わずに、Cloudflare Workers で動かす構成。DB は Supabase �
 
 ## 必要なもの
 
-- **Cloudflare のアカウント**と **Workers Paid プラン**（月 5 ドル）。管理画面のログインで使う scrypt は CPU を使うので、無料プランの CPU 時間の上限（1 回 10ms）を超えるため。
+- **Cloudflare のアカウント**。`deploy/cloudflare/wrangler.jsonc` は、はじめは**無料プラン**向けの設定になっている（下の「無料プランと有料プラン」）。本番で多く送るなら **Workers Paid プラン**（月 5 ドル）にする。R2 を使うには、無料枠の範囲でもダッシュボードで R2 を有効にする（支払い情報の登録が要る）。
 - 公開 URL に使う**ドメインを Cloudflare に置く**（ネームサーバーを Cloudflare にする）。例：`mail.example.com`。
 - **Supabase のプロジェクト**。リージョンは東京（Northeast Asia (Tokyo)）を選ぶ。本番は、自動バックアップがあり、使われないときに止まらない Pro プランをすすめる。
 - **AWS（SES）**。VPS 版と同じ `TsuzuriVps` スタックを使う（SES の設定セット、SNS → SQS、IAM ユーザー）。SES の準備と本番申請は [ses-setup.md](ses-setup.md)。
 
+## 無料プランと有料プラン
+
+Workers の無料プランは、1 回の処理で使える CPU 時間が 10ms、外部へのリクエストが 50 回まで。そのため無料プラン向けの設定（`wrangler.jsonc` の「無料プラン向け」）では、次のように動きを変えている。
+
+| 項目 | 無料プラン向けの設定 | 有料プラン（Workers Paid） |
+| --- | --- | --- |
+| 管理画面のログイン | パスキーだけ（`ADMIN_LOGIN=passkey`）。パスワードのハッシュ（scrypt）は CPU を使いすぎるため使わない。最初のパスキーは `pnpm tsuzuri admin:passkey-link` のリンクから登録する | パスワード＋認証アプリ、とパスキー |
+| 毎分の送信 | 1 回 25 通まで（`MAX_SENDS_PER_RUN`）。1 日あたりの上限はおよそ 36,000 通 | `SEND_BUDGET_SECONDS` 秒の間、SES のレートで送る |
+| SES のイベントの取り込み | 1 回 9 件まで（`MAX_SES_EVENTS_PER_RUN`） | 制限なし |
+| 読者スコア | 毎晩 3:00 に始めて、毎分 20 人ずつ（`SCORE_BATCH_PER_RUN`） | 毎晩 3:00 に全員 |
+| 毎晩のバックアップ | しない。手元の `pnpm tsuzuri backup` で取る | R2 の `tsuzuri-backups` に書く |
+
+無料プランでも、管理画面の重いページ（読者が多いときの分析、データの引き継ぎなど）は CPU 時間を超えることがある。`npx wrangler tail` に `exceeded CPU` などが出るようになったら、有料プランに切り替える。
+
+**有料プランへの切り替え**：`wrangler.jsonc` で `limits` と `BACKUPS` の行のコメントを外し、vars の「無料プラン向け」の 4 つを消す。`tsuzuri-backups` のバケットを作り、パスワードでもログインしたいときは手順 6 の `ADMIN_PASSWORD_HASH` と `ADMIN_TOTP_SECRET` を入れてから `pnpm cf:deploy`。
+
 ## 初回の構築
 
-コマンドはすべて手元のパソコンで、リポジトリの一番上のフォルダで実行する。
+コマンドはすべて手元のパソコンで、リポジトリの一番上のフォルダで実行する。無料プランで動かす場合は、各手順の「無料プラン」の注記に従う。
 
 ### 1. Supabase
 
@@ -82,6 +98,8 @@ npx wrangler r2 bucket create tsuzuri-files
 npx wrangler r2 bucket create tsuzuri-backups
 ```
 
+（無料プラン：`tsuzuri-backups` は使わないので作らなくてよい）
+
 Supabase の CA を Cloudflare に登録し、証明書を検証する設定で Hyperdrive を作る。
 
 ```bash
@@ -126,7 +144,9 @@ npx wrangler secret put AWS_SECRET_ACCESS_KEY -c deploy/cloudflare/wrangler.json
 
 `TOKEN_SECRET` は 32 文字以上のランダムな文字列（例：`openssl rand -base64 48` の結果）。**あとで変えると、送ったメールの配信停止リンクなどが使えなくなる**ので、パスワードマネージャーに保存しておく。
 
-管理画面のログイン情報は、手元で作ってから入れる。
+**無料プラン**：管理画面はパスキーだけでログインするので、`ADMIN_PASSWORD_HASH` と `ADMIN_TOTP_SECRET` は入れない。次の手順 7 のあとで「最初のパスキーを登録する」へ進む。
+
+**有料プラン**：管理画面のログイン情報は、手元で作ってから入れる。
 
 ```bash
 pnpm tsuzuri admin:setup
@@ -155,6 +175,16 @@ pnpm cf:deploy
 ```bash
 npx wrangler tail -c deploy/cloudflare/wrangler.jsonc
 ```
+
+### 最初のパスキーを登録する（無料プラン）
+
+手元の `.env` に `PUBLIC_BASE_URL`（例：`https://tsuzuri-mail.xxxx.workers.dev`。`wrangler.jsonc` の `vars.PUBLIC_BASE_URL` と同じ）を書き、使い捨てのリンクを出す。
+
+```bash
+pnpm tsuzuri admin:passkey-link
+```
+
+出てきたリンクを 30 分以内に開き、「ログインしてパスキーを登録する」を押す。続く「パスキー」の画面で、この端末かスマホ（QR コード）に登録する。リンクは 1 回だけ使える。端末をなくしたときも、同じコマンドでリンクを出し直して登録し直す。
 
 ### 8. 特典ファイルを置く
 

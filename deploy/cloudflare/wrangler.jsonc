@@ -13,8 +13,9 @@
   // 毎分：予約・バウンス取り込み・送信。毎日 UTC 18:00（日本時間 3:00）：スコア・バックアップ・古いデータの削除
   "triggers": { "crons": ["* * * * *", "0 18 * * *"] },
 
-  // 管理画面のログイン（scrypt）は CPU を使うので、有料プランの上限まで使えるようにする
-  "limits": { "cpu_ms": 30000 },
+  // この設定は Workers の無料プラン向け（1 回の CPU 時間 10ms・外部へのリクエスト 50 回まで）。
+  // 有料プラン（Workers Paid）にしたら、次の行のコメントを外し、下の vars の「無料プラン向け」の値を消す（docs/cloudflare.md）
+  // "limits": { "cpu_ms": 30000 },
 
   // 公開 URL のドメイン（Cloudflare に置いたドメインのサブドメイン）。決まったら外して書き換える
   // "routes": [{ "pattern": "mail.example.com", "custom_domain": true }],
@@ -24,9 +25,11 @@
   // Supabase への接続（wrangler hyperdrive create の結果の id）。作ったらコメントを外す
   // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }],
 
+  // 特典ファイル。毎晩のバックアップ（BACKUPS）は、全部の表を圧縮するので無料プランの CPU 時間に収まらない。
+  // 無料プランでは手元の pnpm tsuzuri backup で取る。有料プランにしたら BACKUPS の行のコメントを外す
   "r2_buckets": [
-    { "binding": "FILES", "bucket_name": "tsuzuri-files" },
-    { "binding": "BACKUPS", "bucket_name": "tsuzuri-backups" }
+    { "binding": "FILES", "bucket_name": "tsuzuri-files" }
+    // , { "binding": "BACKUPS", "bucket_name": "tsuzuri-backups" }
   ],
 
   // IP ごとの制限（VPS 版の DEFAULT_RULES と同じ回数。period は 10 か 60 秒）
@@ -46,7 +49,16 @@
     "MAIL_PROVIDER": "console",
     "MAX_SEND_RATE": "1",
     "SEND_BUDGET_SECONDS": "45",
-    "BACKUP_KEEP_DAYS": "30"
+    "BACKUP_KEEP_DAYS": "30",
+
+    // ---- 無料プラン向け（有料プランにしたら消す） ----
+    // パスワード（scrypt）を使わず、パスキーだけでログインする。最初のパスキーは pnpm tsuzuri admin:passkey-link で登録する
+    "ADMIN_LOGIN": "passkey",
+    // 毎分の処理 1 回で送る最大の通数と、取り込む SES のイベントの数（外部へのリクエストを 50 回より少なくするため）
+    "MAX_SENDS_PER_RUN": "25",
+    "MAX_SES_EVENTS_PER_RUN": "9",
+    // 読者スコアは、毎晩に始めて、毎分この人数ずつ計算する
+    "SCORE_BATCH_PER_RUN": "20"
   },
 
   "observability": { "enabled": true }

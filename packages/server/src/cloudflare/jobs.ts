@@ -9,7 +9,7 @@ import { exportAll, pruneOldData } from "../services/backup.js";
 import { runAutomations } from "../services/automations.js";
 import { launchDueBroadcasts } from "../services/broadcasts.js";
 import { dueQueuedMessages, stuckSendingCount } from "../services/queue.js";
-import { recomputeAllScores } from "../services/scoring.js";
+import { recomputeAllScores, recomputeScoresBatch, SCORE_CURSOR_START } from "../services/scoring.js";
 import { sendMessage } from "../services/sending.js";
 import { handleSesEvent } from "../services/ses-events.js";
 import { scheduleDueSteps } from "../services/sequences.js";
@@ -64,9 +64,7 @@ export async function buildInvocation(env: Env): Promise<Invocation> {
       secret,
       settings: await loadSettings(db, settingsFromEnv(env as unknown as NodeJS.ProcessEnv)),
       ...(env.FILES ? { storage: new R2FileStorage(env.FILES, publicBaseUrl, secret) } : {}),
-      ...(env.ADMIN_PASSWORD_HASH && env.ADMIN_TOTP_SECRET
-        ? { admin: { passwordHash: env.ADMIN_PASSWORD_HASH, totpSecret: env.ADMIN_TOTP_SECRET } }
-        : {}),
+      ...adminCredentials(env),
       now: () => new Date(),
     };
     return { ctx, close: () => db.end().catch(() => undefined) };
@@ -74,6 +72,20 @@ export async function buildInvocation(env: Env): Promise<Invocation> {
     await db.end().catch(() => undefined);
     throw e;
   }
+}
+
+/** パスワード＋認証アプリ（両方あるとき）か、パスキーだけ（ADMIN_LOGIN=passkey）か */
+export function adminCredentials(env: Env): Pick<AppContext, "admin"> {
+  if (env.ADMIN_PASSWORD_HASH && env.ADMIN_TOTP_SECRET) {
+    return { admin: { passwordHash: env.ADMIN_PASSWORD_HASH, totpSecret: env.ADMIN_TOTP_SECRET } };
+  }
+  return env.ADMIN_LOGIN === "passkey" ? { admin: {} } : {};
+}
+
+/** 正の整数の設定。空・0 以下・数でないときは undefined（制限なし） */
+function positiveInt(value: string | undefined): number | undefined {
+  const n = Math.floor(Number(value));
+  return value && Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
@@ -86,9 +98,22 @@ export function sendInterval(env: Env): number {
 
 /** 渡した id を順に送る。deadline（ミリ秒の時刻）を過ぎたら残りは次回に回す。送った数を返す */
 export async function sendIds(ctx: AppContext, ids: readonly string[], interval: number, deadline: number): Promise<number> {
+  return (await sendIdsCounted(ctx, ids, interval, deadline, Infinity)).sent;
+}
+
+/** sendIds と同じ。max 通を試したところでも止め、送った数と試した数（SES へのリクエストの数）を返す */
+async function sendIdsCounted(
+  ctx: AppContext,
+  ids: readonly string[],
+  interval: number,
+  deadline: number,
+  max: number,
+): Promise<{ sent: number; tried: number }> {
   let sent = 0;
+  let tried = 0;
   for (const id of ids) {
-    if (Date.now() >= deadline) break;
+    if (Date.now() >= deadline || tried >= max) break;
+    tried++;
     const started = Date.now();
     try {
       const outcome = await sendMessage(ctx, id);
@@ -100,7 +125,7 @@ export async function sendIds(ctx: AppContext, ids: readonly string[], interval:
     const wait = interval - (Date.now() - started);
     if (wait > 0) await sleep(wait);
   }
-  return sent;
+  return { sent, tried };
 }
 
 /** 毎分の処理 */
@@ -115,16 +140,23 @@ export async function everyMinute(ctx: AppContext, env: Env, started = Date.now(
   summary.broadcasts = (await launchDueBroadcasts(ctx)).length;
 
   // SES のバウンス・苦情（SNS → SQS）。配信停止を送信より先に反映するため、送る前に取り込む
-  summary.sesEvents = await drainSesEvents(ctx, env, started + budgetMs / 3);
+  summary.sesEvents = await drainSesEvents(ctx, env, started + budgetMs / 3, positiveInt(env.MAX_SES_EVENTS_PER_RUN) ?? Infinity);
 
   const interval = sendInterval(env);
+  let remaining = positiveInt(env.MAX_SENDS_PER_RUN) ?? Infinity;
   summary.sent = 0;
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && remaining > 0) {
     await refreshSettings(ctx);
-    const ids = await dueQueuedMessages(ctx, 50);
+    const ids = await dueQueuedMessages(ctx, Math.min(50, remaining));
     if (ids.length === 0) break;
-    summary.sent += await sendIds(ctx, ids, interval, deadline);
+    const r = await sendIdsCounted(ctx, ids, interval, deadline, remaining);
+    summary.sent += r.sent;
+    remaining -= r.tried;
   }
+
+  // 毎晩に始めたスコアの再計算を、少しずつ進める（SCORE_BATCH_PER_RUN を設定したときだけ）
+  const scoreBatch = positiveInt(env.SCORE_BATCH_PER_RUN);
+  if (scoreBatch) summary.scored = await continueScores(ctx, scoreBatch);
 
   const stuck = await stuckSendingCount(ctx);
   if (stuck > 0) log("warning: messages stuck in sending", { count: stuck });
@@ -132,7 +164,7 @@ export async function everyMinute(ctx: AppContext, env: Env, started = Date.now(
 }
 
 /** SQS に溜まった SES のイベントを処理する。deadline まで、または空になるまで */
-async function drainSesEvents(ctx: AppContext, env: Env, deadline: number): Promise<number> {
+async function drainSesEvents(ctx: AppContext, env: Env, deadline: number, max: number): Promise<number> {
   if (!env.SES_EVENTS_QUEUE_URL || !env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY) return 0;
   const sqs = new SqsHttp(
     awsClient({ accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY, region: env.AWS_REGION ?? "ap-northeast-1" }),
@@ -140,8 +172,8 @@ async function drainSesEvents(ctx: AppContext, env: Env, deadline: number): Prom
   );
   let handled = 0;
   try {
-    while (Date.now() < deadline) {
-      const messages = await sqs.receive(10);
+    while (Date.now() < deadline && handled < max) {
+      const messages = await sqs.receive(Math.min(10, max - handled));
       if (messages.length === 0) break;
       for (const m of messages) {
         const event = parseSesEventBody(m.body);
@@ -162,9 +194,39 @@ async function drainSesEvents(ctx: AppContext, env: Env, deadline: number): Prom
   return handled;
 }
 
+const SCORE_JOB = "scores";
+
+/** スコアの再計算を最初から始める（続きは毎分の continueScores が進める） */
+export async function startScores(ctx: AppContext): Promise<void> {
+  await ctx.db.query(
+    `INSERT INTO job_cursors (name, cursor, started_at, updated_at) VALUES ($1, $2, $3, $3)
+     ON CONFLICT (name) DO UPDATE SET cursor = EXCLUDED.cursor, started_at = EXCLUDED.started_at, updated_at = EXCLUDED.updated_at`,
+    [SCORE_JOB, SCORE_CURSOR_START, ctx.now()],
+  );
+}
+
+/** 途中のスコアの再計算があれば、limit 人だけ進める。計算した人数を返す */
+export async function continueScores(ctx: AppContext, limit: number): Promise<number> {
+  const [job] = await ctx.db.query<{ cursor: string }>("SELECT cursor FROM job_cursors WHERE name = $1", [SCORE_JOB]);
+  if (!job) return 0;
+  const r = await recomputeScoresBatch(ctx, job.cursor, limit);
+  if (r.next) {
+    await ctx.db.query("UPDATE job_cursors SET cursor = $2, updated_at = $3 WHERE name = $1", [SCORE_JOB, r.next, ctx.now()]);
+  } else {
+    await ctx.db.query("DELETE FROM job_cursors WHERE name = $1", [SCORE_JOB]);
+    log("scores finished");
+  }
+  return r.summary.scored;
+}
+
 /** 毎晩の処理 */
 export async function nightly(ctx: AppContext, env: Env): Promise<void> {
-  log("scores", { ...(await recomputeAllScores(ctx)) });
+  if (positiveInt(env.SCORE_BATCH_PER_RUN)) {
+    await startScores(ctx);
+    log("scores started");
+  } else {
+    log("scores", { ...(await recomputeAllScores(ctx)) });
+  }
   if (env.BACKUPS) {
     const day = new Date(ctx.now().getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
     const counts = await exportAll(ctx.db, r2BackupWriter(env.BACKUPS, day), ctx.now());

@@ -53,6 +53,7 @@ export interface Env {
 
   // ---- 秘密値（wrangler secret put） ----
   TOKEN_SECRET: string;
+  /** パスワード＋認証アプリでログインする場合だけ入れる（scrypt を使うので Workers Paid が必要） */
   ADMIN_PASSWORD_HASH?: string;
   ADMIN_TOTP_SECRET?: string;
   AWS_ACCESS_KEY_ID?: string;
@@ -70,6 +71,22 @@ export interface Env {
   /** 毎分の送信に使ってよい秒数（次の起動と重ならないように 60 秒より短く） */
   SEND_BUDGET_SECONDS?: string;
   BACKUP_KEEP_DAYS?: string;
+  /**
+   * "passkey" にすると、パスワードを使わずパスキーだけでログインする（Workers の無料プラン向け）。
+   * 最初のパスキーは pnpm tsuzuri admin:passkey-link のリンクから登録する
+   */
+  ADMIN_LOGIN?: string;
+  /**
+   * 毎分の処理 1 回で送る最大の通数（空なら制限なし）。無料プランは外部へのリクエストが 1 回 50 までなので、それより小さくする
+   */
+  MAX_SENDS_PER_RUN?: string;
+  /** 毎分の処理 1 回で取り込む SES のイベントの最大数（空なら制限なし。1 件ごとに SQS への削除のリクエストが 1 回出る） */
+  MAX_SES_EVENTS_PER_RUN?: string;
+  /**
+   * 読者スコアを毎分この人数ずつ計算する（空なら、毎晩の処理で全員を一度に計算する）。
+   * 無料プランは 1 回の CPU 時間が短いので、毎晩は「始める」だけにして、毎分少しずつ進める
+   */
+  SCORE_BATCH_PER_RUN?: string;
   PRIVACY_URL?: string;
   MAIL_FROM_ADDRESS?: string;
   MAIL_FROM_NAME?: string;

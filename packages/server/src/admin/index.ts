@@ -5,7 +5,7 @@ import { defaultScoreSettings, validateCustomKey, type ScoreSettings } from "@ts
 import { unsubscribe } from "../services/subscription.js";
 import { deleteCustomVariable, setCustomVariable } from "../services/variables.js";
 import { loadScoreSettings } from "../services/scoring.js";
-import { audit, endSession, login, requireAdmin, startSession } from "./auth.js";
+import { audit, endSession, login, passwordLoginEnabled, requireAdmin, startSession } from "./auth.js";
 import { registerBroadcasts } from "./broadcasts.js";
 import { back, flashFrom, list, many, one, readForm, tagsFrom, tagsWithCounts } from "./common.js";
 import { registerContent } from "./content.js";
@@ -63,7 +63,7 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
     const ctx = await getCtx();
     if (!ctx.admin) return c.html(loginPage("管理画面のログイン情報が設定されていません（docs/admin.md）"), 503);
     const [pk] = await ctx.db.query<{ n: number }>("SELECT count(*)::int AS n FROM admin_passkeys");
-    return c.html(loginPage(undefined, (pk?.n ?? 0) > 0));
+    return c.html(loginPage(undefined, (pk?.n ?? 0) > 0, passwordLoginEnabled(ctx)));
   });
 
   app.post("/login", async (c) => {
@@ -81,8 +81,10 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
         ? "ログインの失敗が続いたため、15 分間ログインできません。"
         : r === "disabled"
           ? "管理画面のログイン情報が設定されていません。"
-          : "パスワードまたはコードが違います。";
-    return c.html(loginPage(msg), r === "locked" ? 429 : 401);
+          : r === "passkey-only"
+            ? "この管理画面は、パスキーでだけログインできます。"
+            : "パスワードまたはコードが違います。";
+    return c.html(loginPage(msg, false, passwordLoginEnabled(ctx)), r === "locked" ? 429 : 401);
   });
 
   app.post("/logout", (c) => {

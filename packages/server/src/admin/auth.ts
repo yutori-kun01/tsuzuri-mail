@@ -20,13 +20,20 @@ export async function isLocked(ctx: AppContext): Promise<boolean> {
   return (r?.n ?? 0) >= MAX_FAILURES;
 }
 
-export type LoginResult = "ok" | "locked" | "invalid" | "disabled";
+export type LoginResult = "ok" | "locked" | "invalid" | "disabled" | "passkey-only";
+
+/** パスワード＋認証アプリでのログインが使えるか（パスキーだけの設定では使えない） */
+export function passwordLoginEnabled(ctx: AppContext): boolean {
+  return Boolean(ctx.admin?.passwordHash && ctx.admin.totpSecret);
+}
 
 /** パスワードと認証アプリのコードを両方確かめる。失敗は記録してロックに使う。 */
 export async function login(ctx: AppContext, password: string, code: string): Promise<LoginResult> {
   if (!ctx.admin) return "disabled";
+  const { passwordHash, totpSecret } = ctx.admin;
+  if (!passwordHash || !totpSecret) return "passkey-only";
   if (await isLocked(ctx)) return "locked";
-  const ok = verifyPassword(password, ctx.admin.passwordHash) && verifyTotp(ctx.admin.totpSecret, code.trim(), ctx.now());
+  const ok = verifyPassword(password, passwordHash) && verifyTotp(totpSecret, code.trim(), ctx.now());
   if (!ok) {
     await ctx.db.query("INSERT INTO admin_login_failures (occurred_at) VALUES ($1)", [ctx.now()]);
     await audit(ctx.db, "admin.login_failed");

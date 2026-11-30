@@ -56,12 +56,17 @@ export interface StoredFile {
   body: ReadableStream;
 }
 
-/** 管理者のログイン情報（どちらも無ければ管理画面は使えない） */
+/**
+ * 管理者のログイン情報（無ければ管理画面は使えない）。
+ * passwordHash と totpSecret の両方があるときだけ、パスワード＋認証アプリでログインできる。
+ * 両方とも無い {} は「パスキーだけ」。最初のパスキーは `pnpm tsuzuri admin:passkey-link` のリンクから登録する
+ * （Cloudflare の無料プランなど、パスワードのハッシュ計算に CPU を使えない環境向け）。
+ */
 export interface AdminCredentials {
   /** hashPassword() の結果 */
-  passwordHash: string;
+  passwordHash?: string;
   /** 認証アプリ用の鍵（Base32） */
-  totpSecret: string;
+  totpSecret?: string;
 }
 
 export interface AppContext {

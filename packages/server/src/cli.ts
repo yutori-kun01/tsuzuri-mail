@@ -18,6 +18,9 @@ import { importContacts } from "./services/import.js";
 import { recomputeAllScores } from "./services/scoring.js";
 import { sendMessage } from "./services/sending.js";
 import { scheduleDueSteps } from "./services/sequences.js";
+import { createSetupLink, SETUP_LINK_MINUTES } from "./services/setup-links.js";
+import { exportAll } from "./services/backup.js";
+import { localBackupWriter } from "./providers/local.js";
 import { staleQueuedMessages } from "./services/tracking.js";
 import { runAutomations } from "./services/automations.js";
 import { listCustomVariables, setCustomVariable } from "./services/variables.js";
@@ -79,6 +82,9 @@ const HELP = `使い方: pnpm tsuzuri <command>
   form:embed <slug> [--no-name]    他のページに貼るフォームタグを出力する
   admin:setup --local [--env-file <path>] | --ssm
                                    管理画面のパスワードと認証アプリを設定する（.env など、または AWS の SSM に保存）
+  admin:passkey-link               最初のパスキーを登録するための使い捨てリンクを出す（30 分・1 回だけ。
+                                   パスキーだけで管理画面を使う設定向け。.env の DATABASE_URL と PUBLIC_BASE_URL を使う）
+  backup [dir]                     DB の主要な表を dir/<日付>/（既定は backups/）に書き出す（手元でのバックアップ）
   score                            読者スコアを再計算
   doctor [--http]                  本番前の自己点検（法定表示、フォーム、SES の状態など）。--http で公開ページも確認
   dev [--port 8787]                ローカルでフォーム・配信停止などを動かす（メールは送らず画面に表示）
@@ -113,6 +119,21 @@ async function main(): Promise<void> {
     if (cmd === "migrate") {
       const done = await migrate(db, undefined, exec);
       console.log(done.length ? `適用: ${done.join(", ")}` : "最新です");
+    } else if (cmd === "admin:passkey-link") {
+      const base = process.env.PUBLIC_BASE_URL?.replace(/\/$/, "");
+      if (!base) throw new Error("PUBLIC_BASE_URL（公開 URL。例：https://tsuzuri-mail.xxxx.workers.dev）を .env に書いてください");
+      await migrate(db, undefined, exec);
+      const token = await createSetupLink(db, new Date());
+      console.log(`次のリンクを開き、ボタンを押してからパスキーを登録してください（${SETUP_LINK_MINUTES} 分以内・1 回だけ使えます）。`);
+      console.log(`${base}/admin/setup-link?t=${token}`);
+      console.log("このリンクを知っている人は管理画面に入れます。人に送ったり、どこかに貼ったりしないでください。");
+    } else if (cmd === "backup") {
+      const dir = resolve(positionals[0] ?? "backups");
+      const now = new Date();
+      const day = new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+      const counts = await exportAll(db, localBackupWriter(dir, day), now);
+      console.log(`${dir}/${day}/ に書き出しました：${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(" / ")}`);
+      console.log("読者のメールアドレスが入っています。暗号化したドライブなど、人の見られない場所に保管してください。");
     } else if (cmd === "sync") {
       await migrate(db, undefined, exec);
       const r = await syncContent(db, resolve(positionals[0] ?? "content"));

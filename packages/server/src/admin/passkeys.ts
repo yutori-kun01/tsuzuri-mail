@@ -9,15 +9,17 @@ import {
 } from "@tsuzuri/core";
 import type { Context, Hono } from "hono";
 import type { AppContext } from "../context.js";
-import { audit, isLocked, startSession } from "./auth.js";
+import { consumeSetupLink } from "../services/setup-links.js";
+import { audit, isLocked, passwordLoginEnabled, startSession } from "./auth.js";
 import { back, flashFrom, one, readForm } from "./common.js";
 import { icon } from "./icons.js";
-import { adminPage, emptyState, h, jst, pageHeader } from "./ui.js";
+import { adminPage, emptyState, h, jst, loginPage, pageHeader, setupLinkPage } from "./ui.js";
 import { WEBAUTHN_CLIENT } from "./webauthn-client.js";
 
 /**
  * 管理画面のパスキー。
- * - 登録はログイン中（パスワード＋認証アプリで入ったあと）にだけできる。
+ * - 登録はログイン中にだけできる。パスキーだけの設定（パスワードが無い）では、最初の 1 つは
+ *   `pnpm tsuzuri admin:passkey-link` の使い捨てリンクでログインしてから登録する。
  * - ログインは、この端末のパスキーでも、PC の画面に出る QR コードをスマホで読み取る方式（ハイブリッド）でもできる。
  *   QR の表示と中継はブラウザと OS が行う。サーバー側は「どの端末か」を問わず同じ検証をする。
  * - 本人確認（生体認証・端末の PIN）を必須にしているので、パスキー 1 つでパスワード＋認証アプリの代わりになる。
@@ -128,7 +130,12 @@ export function registerPasskeyLogin(app: Hono, getCtx: () => Promise<AppContext
     const challenge = await consumeChallenge(ctx, body.response.clientDataJSON, "login");
     if (!challenge) return fail("時間が経ちすぎたか、すでに使ったリクエストです。もう一度お試しください。");
     const [pk] = await ctx.db.query<PasskeyRow>("SELECT * FROM admin_passkeys WHERE credential_id = $1", [body.rawId]);
-    if (!pk) return fail("このパスキーは登録されていません。パスワードでログインしてから「パスキー」で登録してください。");
+    if (!pk)
+      return fail(
+        passwordLoginEnabled(ctx)
+          ? "このパスキーは登録されていません。パスワードでログインしてから「パスキー」で登録してください。"
+          : "このパスキーは登録されていません。pnpm tsuzuri admin:passkey-link で出るリンクから登録してください。",
+      );
     const { rpId, origins } = relyingParty(ctx, c);
     try {
       const r = verifyAuthentication({
@@ -147,6 +154,29 @@ export function registerPasskeyLogin(app: Hono, getCtx: () => Promise<AppContext
     await audit(ctx.db, "admin.login", undefined, { method: "passkey", passkey: pk.id });
     startSession(c, ctx);
     return c.json({ ok: true, redirect: "/admin" });
+  });
+  // 最初のパスキーを登録するための使い捨てリンク。GET では使い切らず（メールのリンク確認などで消えないように）、ボタンの POST で使う
+  app.get("/setup-link", async (c) => {
+    const ctx = await getCtx();
+    if (!ctx.admin) return c.html(loginPage("管理画面のログイン情報が設定されていません（docs/admin.md）"), 503);
+    return c.html(setupLinkPage(c.req.query("t") ?? ""));
+  });
+
+  app.post("/setup-link", async (c) => {
+    const ctx = await getCtx();
+    if (!sameSite(c)) return c.text("forbidden", 403);
+    if (!ctx.admin) return c.html(loginPage("管理画面のログイン情報が設定されていません（docs/admin.md）"), 503);
+    if (await isLocked(ctx)) return c.html(loginPage("ログインの失敗が続いたため、15 分間ログインできません。"), 429);
+    const token = one(await readForm(c), "t");
+    if (!(await consumeSetupLink(ctx.db, token, ctx.now()))) {
+      await ctx.db.query("INSERT INTO admin_login_failures (occurred_at) VALUES ($1)", [ctx.now()]);
+      await audit(ctx.db, "admin.setup_link_failed");
+      return c.html(loginPage("このリンクは使えません（期限切れか、使用済みです）。pnpm tsuzuri admin:passkey-link でもう一度発行してください。"), 401);
+    }
+    await ctx.db.query("DELETE FROM admin_login_failures");
+    await audit(ctx.db, "admin.login", undefined, { method: "setup-link" });
+    startSession(c, ctx);
+    return c.redirect(`/admin/passkeys?ok=${encodeURIComponent("ログインしました。続けてパスキーを登録してください")}`, 303);
   });
 }
 

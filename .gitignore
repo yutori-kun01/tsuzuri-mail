@@ -17,3 +17,4 @@ infra/tsuzuri.local.json
 .wrangler/
 .dev.vars
 .dev.vars.*
+backups/
