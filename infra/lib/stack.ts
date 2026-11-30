@@ -35,6 +35,8 @@ export interface TsuzuriConfig {
   publicHost: string;
   fromLocalPart: string;
   paramPrefix: string;
+  /** SES の設定セット名。VPS 版のスタック（設定セット tsuzuri）と並べて動かす移行中は別名にする */
+  configurationSetName: string;
   /** DB の CA 証明書の SHA-256 指紋（公開情報）。SSM の database-ca がこの CA であることを起動時に確かめる */
   databaseCaSha256: string;
   /** 以下はリポジトリに書かず、デプロイ時の環境変数で渡す */
@@ -55,7 +57,7 @@ export class TsuzuriStack extends cdk.Stack {
 
     // ---- SES：送信ドメイン、設定セット、配信イベント ----
     const configSet = new ses.ConfigurationSet(this, "ConfigSet", {
-      configurationSetName: "tsuzuri",
+      configurationSetName: cfg.configurationSetName || "tsuzuri",
       reputationMetrics: true,
       sendingEnabled: true,
       suppressionReasons: ses.SuppressionReasons.BOUNCES_AND_COMPLAINTS,
@@ -142,7 +144,7 @@ export class TsuzuriStack extends cdk.Stack {
           sourceMap: true,
           // pg の任意依存（ネイティブ版）は使わない
           externalModules: ["pg-native", "@aws-sdk/*"],
-          banner: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+          banner: "import { createRequire as __tsuzuriCreateRequire } from 'module'; const require = __tsuzuriCreateRequire(import.meta.url);",
         },
         ...opts,
       });

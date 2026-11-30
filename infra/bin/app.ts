@@ -37,6 +37,7 @@ if (ctx("hosting") === "lambda") {
       publicHost: ctx("publicHost"),
       fromLocalPart: ctx("fromLocalPart"),
       paramPrefix: ctx("paramPrefix"),
+      configurationSetName: ctx("configurationSetName"),
       databaseCaSha256: ctx("databaseCaSha256"),
       fromName: env.TSUZURI_FROM_NAME ?? "",
       replyTo: env.TSUZURI_REPLY_TO ?? "",

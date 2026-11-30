@@ -1,7 +1,27 @@
-# AWS Lambda への導入手順（予備）
+# AWS Lambda での運用
 
-> 本番は Xserver VPS で動かす方針になった（docs/vps.md）。この文書は Lambda で動かす場合の予備の手順。
-> Lambda 版のデプロイは `npx cdk deploy -c tsuzuri:hosting=lambda Tsuzuri`。
+> 2026-11-30 から本番は AWS Lambda（スタック `Tsuzuri`、東京リージョン）で動かしている。Xserver VPS 版（docs/vps.md）は使っていない。
+> 下の「導入手順」は新しく作り直すときの手順。
+
+## 今の本番の構成
+
+- 公開ページ・管理画面：`https://ml.yutorikun.site`（API Gateway の独自ドメイン。Xserver の DNS で `ml` を CNAME にしている）
+- DB：Supabase（Transaction pooler、ポート 6543）。VPS 版と同じ DB をそのまま使っている
+- 秘密値：SSM パラメータストアの `/tsuzuri/database-url`・`token-secret`・`database-ca`・`admin-password-hash`・`admin-totp-secret`
+- SES の設定セット：`tsuzuri-lambda`（VPS 版のスタック `TsuzuriVps` が持つ `tsuzuri` と名前がぶつからないようにしている）
+- 毎晩のバックアップ：Outputs の `BackupsBucket`（90 日で自動削除）
+
+## 日々の運用
+
+- 管理画面：`https://ml.yutorikun.site/admin`。パスワード＋認証アプリ、または登録済みのパスキーでログインする（VPS 版と同じ値を引き継いでいる）。
+- パスワード・認証アプリを作り直す：`AWS_PROFILE=<プロファイル> pnpm tsuzuri admin:setup --ssm`。Lambda が入れ替わるまで数分〜数十分かかる（すぐ反映したいときは再デプロイ）。
+- コンテンツ・設定の反映（`pnpm tsuzuri sync` など）は、手元の `.env` の `DATABASE_URL` で Supabase に直接つないで行う。
+- ログ：CloudWatch Logs の `Tsuzuri-ApiLogs…`・`Tsuzuri-SchedulerLogs…` など（1 か月で削除）。
+- 再デプロイ：`infra/tsuzuri.local.json` に `"tsuzuri:hosting": "lambda"`、`domain`・`sendingSubdomain`・`publicHost`・`fromLocalPart`・`maxSendRate`・`"tsuzuri:configurationSetName": "tsuzuri-lambda"` を書き、6. のコマンド（`npx cdk deploy Tsuzuri`）を実行する。
+
+---
+
+# 導入手順
 
 コマンドはすべて手元の Mac / PC のターミナルで、リポジトリ直下から実行する。
 `<...>` は自分の値に置き換える。個人情報（メールアドレスなど）はコマンドの引数や環境変数で渡し、リポジトリのファイルには書かない。

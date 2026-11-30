@@ -1,6 +1,8 @@
 # Xserver VPS での運用
 
-本番は Xserver VPS で動かす。AWS は SES まわり（送信とバウンス・苦情の受け取り）だけに使う。
+> 2026-11-30 に本番は AWS Lambda に移した（docs/aws-runbook.md）。この文書は VPS で動かす場合の手順として残している。
+
+VPS 版では、AWS は SES まわり（送信とバウンス・苦情の受け取り）だけに使う。
 動かし方は **Docker 版（標準）** と、Docker を使わない **systemd 版** の 2 通りある。どちらもアプリの中身は同じ。
 
 ```

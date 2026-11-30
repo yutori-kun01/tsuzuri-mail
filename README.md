@@ -4,8 +4,8 @@
 
 - 要件：[docs/requirements.md](docs/requirements.md)
 - SES の導入と本番申請：[docs/ses-setup.md](docs/ses-setup.md)
-- 本番の運用（Xserver VPS）：[docs/vps.md](docs/vps.md)
-- AWS Lambda で動かす場合の手順（予備）：[docs/aws-runbook.md](docs/aws-runbook.md)
+- 本番の運用（AWS Lambda）：[docs/aws-runbook.md](docs/aws-runbook.md)
+- Xserver VPS で動かす場合（旧本番）：[docs/vps.md](docs/vps.md)
 - メール本文と置き換え文字の書き方：[docs/content.md](docs/content.md)
 - 管理画面：[docs/admin.md](docs/admin.md)
 - セキュリティ対策：[docs/security.md](docs/security.md)
