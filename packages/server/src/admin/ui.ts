@@ -1,5 +1,5 @@
 import { escapeHtml } from "@tsuzuri/core";
-import { ADMIN_FONTS_LINK, BRAND, FAVICON_LINK, logoMark, TOKENS_CSS } from "../ui/theme.js";
+import { ADMIN_APP_LINKS, ADMIN_FONTS_LINK, BRAND, FAVICON_LINK, logoMark, TOKENS_CSS } from "../ui/theme.js";
 import { icon, type IconName } from "./icons.js";
 import { WEBAUTHN_CLIENT } from "./webauthn-client.js";
 
@@ -8,7 +8,7 @@ export const h = (v: unknown): string => escapeHtml(v === null || v === undefine
 
 /** 管理画面の CSP（スクリプト・接続は自分のページだけ。Web フォントは Google Fonts のみ許可） */
 export const ADMIN_CSP =
-  "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'";
+  "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; script-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; form-action 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'";
 
 /** サイドバーの並び（デザインシステムの Sidebar に合わせて、配信・読者・設定のまとまりで分ける） */
 const NAV: (string | [string, string, IconName])[] = [
@@ -431,7 +431,7 @@ export interface PageOptions {
 
 function head(title: string): string {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex"><title>${h(title)}｜${BRAND.name}</title>${FAVICON_LINK}${ADMIN_FONTS_LINK}<style>${STYLE}</style>
+<meta name="robots" content="noindex"><title>${h(title)}｜${BRAND.name}</title>${FAVICON_LINK}${ADMIN_APP_LINKS}${ADMIN_FONTS_LINK}<style>${STYLE}</style>
 <script src="/admin/assets/htmx.min.js" defer></script></head>`;
 }
 

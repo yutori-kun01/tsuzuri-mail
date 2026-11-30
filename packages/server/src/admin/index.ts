@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { missingLegalFields, refreshSettings, type AppContext, type AppSettings } from "../context.js";
 import { defaultScoreSettings, validateCustomKey, type ScoreSettings } from "@tsuzuri/core";
 import { unsubscribe } from "../services/subscription.js";
@@ -22,6 +22,8 @@ import { registerTransfer } from "./transfer.js";
 import { registerCosts } from "./costs.js";
 import { logViewTabs, registerMailLogs } from "./logs.js";
 import { htmxScriptPath, icon } from "./icons.js";
+import { ICON_180_PNG_BASE64, ICON_192_PNG_BASE64, ICON_512_PNG_BASE64 } from "./app-icons.js";
+import { APP_THEME_COLOR, BRAND } from "../ui/theme.js";
 import { ADMIN_CSP, adminPage, avatar, delta, donut, emptyState, h, jst, kpiCard, legend, lineChart, linkButton, loginPage, pageHeader, pct, ring, statusPill, tabs, tagPicker, tierPill, TIERS } from "./ui.js";
 
 export interface AdminOptions {
@@ -56,6 +58,39 @@ export function createAdmin(getCtx: () => Promise<AppContext>, opts: AdminOption
     c.header("Cache-Control", "public, max-age=604800, immutable");
     c.header("Content-Type", "text/javascript; charset=utf-8");
     return c.body(htmx);
+  });
+
+  // スマホのホーム画面に追加したときのアイコンと名前（ログイン前でも読めるようにする）
+  const png = (base64: string) => {
+    const bytes = Buffer.from(base64, "base64");
+    return (c: Context) => {
+      c.header("Cache-Control", "public, max-age=86400");
+      c.header("Content-Type", "image/png");
+      return c.body(bytes);
+    };
+  };
+  app.get("/assets/apple-touch-icon.png", png(ICON_180_PNG_BASE64));
+  app.get("/assets/icon-192.png", png(ICON_192_PNG_BASE64));
+  app.get("/assets/icon-512.png", png(ICON_512_PNG_BASE64));
+  app.get("/manifest.webmanifest", (c) => {
+    c.header("Cache-Control", "public, max-age=86400");
+    c.header("Content-Type", "application/manifest+json; charset=utf-8");
+    return c.body(
+      JSON.stringify({
+        name: BRAND.name,
+        short_name: "tsuzuri",
+        start_url: "/admin",
+        scope: "/admin",
+        display: "standalone",
+        background_color: APP_THEME_COLOR,
+        theme_color: APP_THEME_COLOR,
+        icons: [
+          { src: "/admin/assets/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/admin/assets/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/admin/assets/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      }),
+    );
   });
 
   // ---- ログイン ----

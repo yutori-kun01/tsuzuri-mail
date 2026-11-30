@@ -20,7 +20,7 @@ export function validAdminPath(path: string | undefined): string | undefined {
 const isUnder = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
 /** 本文の中の /admin を書き換える型（HTML・スクリプト・JSON） */
-const REWRITE_TYPES = /^(text\/html|text\/javascript|application\/javascript|application\/json)/i;
+const REWRITE_TYPES = /^(text\/html|text\/javascript|application\/javascript|application\/json|application\/manifest\+json)/i;
 
 export function rewriteAdminText(text: string, adminPath: string, origin: string): string {
   // 絶対 URL（https://host/admin…）と、属性・文字列の先頭にある /admin… だけを変える。

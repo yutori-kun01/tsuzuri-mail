@@ -118,6 +118,23 @@ describe("custom admin path", () => {
     expect(seen.size).toBeGreaterThan(10);
   });
 
+  it("serves the home screen icon and manifest under the configured path without login", async () => {
+    const icon = await app.request(`${BASE}${SECRET_PATH}/assets/apple-touch-icon.png`);
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get("content-type")).toBe("image/png");
+    const bytes = new Uint8Array(await icon.arrayBuffer());
+    expect([...bytes.slice(1, 4)].map((b) => String.fromCharCode(b)).join("")).toBe("PNG");
+    const res = await app.request(`${BASE}${SECRET_PATH}/manifest.webmanifest`);
+    expect(res.status).toBe(200);
+    const manifest = (await res.json()) as { start_url: string; scope: string; icons: { src: string }[] };
+    expect(manifest.start_url).toBe(SECRET_PATH);
+    expect(manifest.scope).toBe(SECRET_PATH);
+    for (const i of manifest.icons) expect(i.src.startsWith(`${SECRET_PATH}/assets/`)).toBe(true);
+    const login = await (await app.request(`${BASE}${SECRET_PATH}/login`)).text();
+    expect(login).toContain(`rel="apple-touch-icon" href="${SECRET_PATH}/assets/apple-touch-icon.png"`);
+    expect(login).toContain(`rel="manifest" href="${SECRET_PATH}/manifest.webmanifest"`);
+  });
+
   it("leaves public pages alone", async () => {
     expect((await app.request(`${BASE}/health`)).status).toBe(200);
   });

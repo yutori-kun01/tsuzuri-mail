@@ -59,5 +59,14 @@ export function logoMark(size = 32, id = "tz"): string {
 <path d="M13 49c10 2.4 24 2.2 38-3.2" fill="none" stroke="#a4dee0" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 }
 
+/** ホーム画面に追加したときの色（ロゴの背景の中間色。ブランド固有の値） */
+export const APP_THEME_COLOR = "#0e6b7b";
+
+/**
+ * 管理画面をスマホのホーム画面に追加したときのアイコンと名前。
+ * iPhone は apple-touch-icon、Android は manifest を見る。画像は scripts/render-app-icons.sh で作る
+ */
+export const ADMIN_APP_LINKS = `<link rel="apple-touch-icon" href="/admin/assets/apple-touch-icon.png"><link rel="manifest" href="/admin/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="tsuzuri"><meta name="theme-color" content="${APP_THEME_COLOR}">`;
+
 /** ブラウザのタブに出すアイコン（データ URI。外部への読み込みなし） */
 export const FAVICON_LINK = `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(logoMark(64, "fav"))}">`;
