@@ -1,9 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { missingIcons } from "../src/admin/icons.js";
-import { delta, donut, lineChart, ring, sparkline } from "../src/admin/ui.js";
+import { adminPage, delta, donut, lineChart, ring, sparkline } from "../src/admin/ui.js";
 
 describe("admin UI kit", () => {
+  it("スマホのメニューは見出し付きで並び、外側・Esc で閉じられる", () => {
+    const html = adminPage({ title: "ホーム", active: "/admin", body: "<p>x</p>" });
+    const menu = html.slice(html.indexOf('<details class="menu">'), html.indexOf("</details>"));
+    expect(menu).toContain('class="navgroup"');
+    expect(html).toContain(".menu nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))");
+    expect(html).toContain("m.open=false");
+    expect(html).toContain("Escape");
+  });
+
   it("型に挙げたアイコンがすべて lucide に実在する", () => {
     const src = readFileSync(new URL("../src/admin/icons.ts", import.meta.url), "utf8");
     const block = src.slice(src.indexOf("export type IconName"), src.indexOf("export function icon"));

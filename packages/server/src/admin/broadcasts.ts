@@ -262,7 +262,7 @@ ${table}`;
     const seg = { hasTags: [], lacksTags: [], tiers: [] };
     const count = await countRecipients(ctx, null, false);
     const initial = livePanel({ subject: "", html: (await renderSample(ctx, "", "ここに本文のプレビューが表示されます。", "markdown")).html, count, description: describe(seg, false) });
-    const body = `${pageHeader({ title: "一斉配信を作る", desc: "入力すると右側のプレビューと宛先人数がその場で変わります。保存すると下書きになります。", back: ["/admin/broadcasts", "一斉配信"] })}
+    const body = `${pageHeader({ title: "一斉配信を作る", desc: "入力するとプレビュー（スマホでは下）と宛先人数がその場で変わります。保存すると下書きになります。", back: ["/admin/broadcasts", "一斉配信"] })}
 <div class="split"><div>${editor({ body_format: "markdown", important: false }, seg, count, false, await editorOptions(ctx))}</div>
 <aside class="sticky">${liveSlot(initial, true)}</aside></div>`;
     return c.html(adminPage({ title: "一斉配信", active: "/admin/broadcasts", body, flash: flashFrom(c) }));

@@ -391,6 +391,12 @@ h2.with-icon .icon{color:var(--accent)}
   .menu[open] summary{background:var(--surface-sunken)}
   .menu nav{position:absolute;left:0;right:0;top:56px;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:0 12px 24px rgba(12,37,48,.12);padding:var(--space-2) var(--space-4) var(--space-4);display:flex;flex-direction:column;gap:2px;max-height:calc(100vh - 56px);overflow-y:auto}
   .menu nav form{margin-top:var(--space-3)}.menu nav form button{width:100%;gap:var(--space-2)}
+  /* メニューは見出しごとに 2 列で並べ、1 画面に収める。外側（暗い部分）を押すと閉じる */
+  .menu nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--space-2);row-gap:2px;align-content:start}
+  .menu nav .navgroup{display:block;grid-column:1/-1;padding:var(--space-3) var(--space-3) var(--space-1)}
+  .menu nav .navitem{min-width:0;height:auto;min-height:40px;gap:var(--space-2);white-space:normal;line-height:18px;padding-top:6px;padding-bottom:6px}
+  .menu nav form{grid-column:1/-1}
+  .menu[open]::after{content:"";position:fixed;left:0;right:0;top:56px;bottom:0;z-index:-1;background:color-mix(in srgb,var(--brand-deep) 35%,transparent)}
   .tabbar{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding:6px 0 max(6px,env(safe-area-inset-bottom,0px))}
   .tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--ink-muted);text-decoration:none;font:500 11px/14px var(--font-sans);padding:4px 0}
   .tabbar a[aria-current="page"]{color:var(--accent)}
@@ -414,11 +420,25 @@ h2.with-icon .icon{color:var(--accent)}
   .wrap:has(table.stack){overflow-x:visible}
   .page-head .head-actions{width:100%}
   .row>*{min-width:100%}
-  .toolbar select,.toolbar .search{min-width:0;flex:1 1 140px}
+  .toolbar select{min-width:0;flex:1 1 140px}
+  .toolbar .search{min-width:0;flex:1 1 100%}
+  /* 長いタグ・置き換え文字のボタン・凡例が画面からはみ出さないように折り返す */
+  table.stack td{flex-wrap:wrap;row-gap:4px}
+  table.stack td::before{margin-right:auto}
+  .pill{max-width:100%;height:auto;min-height:22px;white-space:normal;overflow-wrap:anywhere;line-height:16px;padding-top:2px;padding-bottom:2px}
+  button.chip{max-width:100%;flex-wrap:wrap;white-space:normal;text-align:left;justify-content:flex-start}
+  .card-head{flex-wrap:wrap}
+  .legend{flex-wrap:wrap;gap:var(--space-1) var(--space-3)}.legend>*{white-space:nowrap}
+  /* シナリオの流れ：編集・削除は本文の下に回す */
+  .flow-node{flex-wrap:wrap}
+  .flow-actions{width:100%;justify-content:flex-end}
+  .add-step>summary{flex-wrap:wrap}
+  .add-step>summary .muted{flex-basis:100%;font-size:13px;font-weight:400}
   .card{padding:var(--space-4)}
   iframe.preview{height:520px}
   .bulk-bar input[type=text]{min-width:0;flex:1 1 100%}
 }
+@media (min-width:600px) and (max-width:900px){.menu nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
 
@@ -449,6 +469,9 @@ function brandLink(id: string): string {
 
 
 /** スマホで表をカード型にするため、各セルに列の見出しを data-label として付ける（.no-stack の表は対象外） */
+/** スマホのメニュー：外側を押す・Esc で閉じる */
+const MENU_SCRIPT = `<script>(function(){var m=document.querySelector('.topbar .menu');if(!m)return;document.addEventListener('click',function(e){if(m.open&&(e.target===m||!m.contains(e.target)))m.open=false});document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})})();</script>`;
+
 const STACK_SCRIPT = `<script>(function(){document.querySelectorAll('.wrap>table:not(.no-stack)').forEach(function(t){
 var hr=null;t.querySelectorAll('tr').forEach(function(tr){if(!hr&&tr.querySelector('th')&&!tr.querySelector('td'))hr=tr});if(!hr)return;
 var labels=[];hr.querySelectorAll('th').forEach(function(th){var n=th.colSpan||1;for(var i=0;i<n;i++)labels.push(th.textContent.trim())});
@@ -476,7 +499,7 @@ export function adminPage(o: PageOptions): string {
 <div class="layout"><nav class="sidebar" aria-label="管理メニュー">${brandLink("tz-d")}${nav}
 ${logout}</nav>
 <main>${o.body}</main></div>
-<nav class="tabbar" aria-label="主なメニュー">${tabbar}</nav>${toast}${STACK_SCRIPT}</body></html>`;
+<nav class="tabbar" aria-label="主なメニュー">${tabbar}</nav>${toast}${STACK_SCRIPT}${MENU_SCRIPT}</body></html>`;
 }
 
 /** ページの見出し（タイトル・説明・右上の操作・戻るリンク） */
