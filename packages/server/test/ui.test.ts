@@ -11,6 +11,8 @@ describe("admin UI kit", () => {
     expect(html).toContain(".menu nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))");
     expect(html).toContain("m.open=false");
     expect(html).toContain("Escape");
+    const tabbar = html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf("</nav>", html.indexOf('<nav class="tabbar"')));
+    expect([...tabbar.matchAll(/<span>([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(["ホーム", "配信", "読者", "置き換え文字"]);
   });
 
   it("型に挙げたアイコンがすべて lucide に実在する", () => {

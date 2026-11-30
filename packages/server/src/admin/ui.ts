@@ -73,10 +73,19 @@ h2{font:600 15px/22px var(--font-sans);margin:var(--space-8) 0 var(--space-3)}
 .stat b{display:block;font:600 28px/36px var(--font-sans);font-variant-numeric:tabular-nums}
 .stat span{color:var(--ink-muted);font:500 12px/16px var(--font-sans);letter-spacing:.02em}
 .wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md)}
+/* スクロールバーは細く目立たない色にする（はみ出したときだけ出る） */
+*{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:var(--radius-pill);border:2px solid transparent;background-clip:padding-box}
 table{width:100%;border-collapse:collapse;background:var(--surface)}
 .wrap>table{border:0}
 th,td{text-align:left;padding:var(--space-3);border-bottom:1px solid var(--line);vertical-align:middle;font-size:14px}
 .wrap td{white-space:nowrap}.wrap td.muted{white-space:normal;min-width:200px}
+/* タグなどのバッジが並ぶ列は折り返して、表が横にはみ出さないようにする */
+.wrap td:has(.pill+.pill),.wrap td:has(.pill~.pill){white-space:normal;min-width:140px}
+/* 少し狭い画面（小さめのノート PC）では、文字の列も折り返して表を画面に収める */
+@media (max-width:1180px){.wrap th{white-space:normal;word-break:keep-all}.wrap td.primary:has(.pill){white-space:normal}.wrap td.primary .pill{white-space:normal;overflow-wrap:anywhere;height:auto;min-height:22px;line-height:16px;padding-top:2px;padding-bottom:2px}}
+@media (min-width:641px){.wrap td .pill{margin:2px 0}.wrap td:has(.pill+.pill) .pill{white-space:normal;height:auto;min-height:22px;line-height:16px;padding-top:2px;padding-bottom:2px;overflow-wrap:anywhere}}
 th{background:var(--surface-sunken);color:var(--ink-muted);font:500 12px/16px var(--font-sans);letter-spacing:.02em;padding:var(--space-2) var(--space-3);white-space:nowrap}
 tr:last-child td{border-bottom:0}
 tbody tr:hover td,tr:hover>td{background:var(--surface-sunken)}
@@ -380,6 +389,17 @@ h2.with-icon .icon{color:var(--accent)}
 .tagline{margin:0;color:var(--ink-muted);font-size:13px;line-height:20px}
 .promise{font:600 15px/1.8 var(--font-sans);color:var(--ink);margin:var(--space-4) 0 var(--space-2);letter-spacing:.04em}
 .promise::after{content:"";display:block;width:96px;height:2px;border-radius:2px;background:var(--accent-2);margin-top:var(--space-2)}
+/* 小さめのノート PC・タブレット横向き：サイドバーをアイコンだけの細い列にして、表を画面に収める（名前はマウスを乗せると出る） */
+@media (min-width:901px) and (max-width:1180px){
+  .layout{grid-template-columns:68px minmax(0,1fr)}
+  .sidebar{padding:var(--space-4) var(--space-2);align-items:center}
+  .sidebar .brand{padding:var(--space-2) 0 var(--space-4)}
+  .sidebar .brand .wordmark,.sidebar .navitem span,.sidebar form button span{display:none}
+  .sidebar .navgroup{padding:var(--space-2) 0 0;font-size:0;width:32px;border-top:1px solid var(--line);margin-top:var(--space-2)}
+  .sidebar .navitem{width:44px;height:40px;padding:0;justify-content:center}
+  .sidebar form button{width:44px;padding:0}
+  main{padding:var(--space-6) var(--space-6) 64px}
+}
 /* スマホ：上部のバー＋開くメニュー＋下部のタブ */
 .topbar,.tabbar{display:none}
 @media (max-width:900px){
@@ -460,7 +480,8 @@ const TABBAR: [string, string, IconName, string[]][] = [
   ["/admin", "ホーム", "house", ["/admin"]],
   ["/admin/broadcasts", "配信", "send", ["/admin/broadcasts", "/admin/sequences", "/admin/automations", "/admin/logs"]],
   ["/admin/readers", "読者", "users", ["/admin/readers", "/admin/forms", "/admin/routes", "/admin/topics", "/admin/tags"]],
-  ["/admin/settings", "設定", "settings", ["/admin/variables", "/admin/footers", "/admin/domains", "/admin/passkeys", "/admin/transfer", "/admin/costs", "/admin/settings"]],
+  // 設定は上のメニューから開く。下のタブはよく使う置き換え文字にする
+  ["/admin/variables", "置き換え文字", "braces", ["/admin/variables"]],
 ];
 
 function brandLink(id: string): string {
@@ -482,9 +503,9 @@ export function adminPage(o: PageOptions): string {
   const nav = NAV.map((item) =>
     typeof item === "string"
       ? `<div class="navgroup">${h(item)}</div>`
-      : `<a class="navitem" href="${item[0]}"${o.active === item[0] ? ' aria-current="page"' : ""}>${icon(item[2], 18)}<span>${h(item[1])}</span></a>`,
+      : `<a class="navitem" href="${item[0]}" title="${h(item[1])}"${o.active === item[0] ? ' aria-current="page"' : ""}>${icon(item[2], 18)}<span>${h(item[1])}</span></a>`,
   ).join("");
-  const logout = `<form method="post" action="/admin/logout"><button class="sub" type="submit">${icon("log-out", 16)}ログアウト</button></form>`;
+  const logout = `<form method="post" action="/admin/logout"><button class="sub" type="submit" title="ログアウト">${icon("log-out", 16)}<span>ログアウト</span></button></form>`;
   const tabbar = TABBAR.map(
     ([href, label, ic, group]) =>
       `<a href="${href}"${group.includes(o.active) ? ' aria-current="page"' : ""}>${icon(ic, 22)}<span>${h(label)}</span></a>`,
