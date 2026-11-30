@@ -1,0 +1,53 @@
+// Cloudflare Workers 版の設定。手順は docs/cloudflare.md
+// 秘密値（TOKEN_SECRET、ADMIN_*、AWS_*）はここに書かず、wrangler secret put で入れる
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "tsuzuri-mail",
+  "main": "../../packages/server/src/cloudflare/worker.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // htmx の本体を文字列として取り込む（Workers はファイルを読めないため）
+  "rules": [{ "type": "Text", "globs": ["**/htmx.min.js"], "fallthrough": true }],
+
+  // 毎分：予約・バウンス取り込み・送信。毎日 UTC 18:00（日本時間 3:00）：スコア・バックアップ・古いデータの削除
+  "triggers": { "crons": ["* * * * *", "0 18 * * *"] },
+
+  // 管理画面のログイン（scrypt）は CPU を使うので、有料プランの上限まで使えるようにする
+  "limits": { "cpu_ms": 30000 },
+
+  // 公開 URL のドメイン（Cloudflare に置いたドメインのサブドメイン）。決まったら外して書き換える
+  // "routes": [{ "pattern": "mail.example.com", "custom_domain": true }],
+  // 当面は workers.dev で公開する
+  "workers_dev": true,
+
+  // Supabase への接続（wrangler hyperdrive create の結果の id）。作ったらコメントを外す
+  // "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }],
+
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "tsuzuri-files" },
+    { "binding": "BACKUPS", "bucket_name": "tsuzuri-backups" }
+  ],
+
+  // IP ごとの制限（VPS 版の DEFAULT_RULES と同じ回数。period は 10 か 60 秒）
+  "ratelimits": [
+    { "name": "RL_SIGNUP", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_LOGIN", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_ALL", "namespace_id": "1003", "simple": { "limit": 600, "period": 60 } }
+  ],
+
+  "vars": {
+    "PUBLIC_BASE_URL": "https://mail.example.com",
+    "AWS_REGION": "ap-northeast-1",
+    "SES_CONFIGURATION_SET": "tsuzuri",
+    // infra（VPS 用のスタック）の出力 SesEventsQueueUrl
+    "SES_EVENTS_QUEUE_URL": "",
+    // 本番の送信を始めるまでは console（送らずにログへ出す）。SES の準備ができたら ses にする
+    "MAIL_PROVIDER": "console",
+    "MAX_SEND_RATE": "1",
+    "SEND_BUDGET_SECONDS": "45",
+    "BACKUP_KEEP_DAYS": "30"
+  },
+
+  "observability": { "enabled": true }
+}

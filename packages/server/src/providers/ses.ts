@@ -15,6 +15,26 @@ function tagValue(v: string): string {
   return v.replace(/[^A-Za-z0-9_\-.@]/g, "_").slice(0, 256);
 }
 
+/**
+ * SES v2 の SendEmail の入力。AWS SDK でも、SDK を使わない HTTP 呼び出し（Cloudflare Workers）でも同じ形を使う。
+ */
+export function sesSendEmailInput(m: OutgoingMessage, configurationSetName: string) {
+  return {
+    FromEmailAddress: formatFrom(m.from.address, m.from.name),
+    Destination: { ToAddresses: [m.to] },
+    ...(m.replyTo ? { ReplyToAddresses: [m.replyTo] } : {}),
+    ConfigurationSetName: configurationSetName,
+    Content: {
+      Simple: {
+        Subject: { Data: m.subject, Charset: "UTF-8" },
+        Body: { Html: { Data: m.html, Charset: "UTF-8" }, Text: { Data: m.text, Charset: "UTF-8" } },
+        Headers: Object.entries(m.headers).map(([Name, Value]) => ({ Name, Value })),
+      },
+    },
+    EmailTags: Object.entries(m.tags ?? {}).map(([Name, Value]) => ({ Name, Value: tagValue(Value) })),
+  };
+}
+
 export class SesProvider implements MailProvider {
   readonly name = "ses";
   constructor(
@@ -23,22 +43,7 @@ export class SesProvider implements MailProvider {
   ) {}
 
   async send(m: OutgoingMessage): Promise<SendResult> {
-    const r = await this.client.send(
-      new SendEmailCommand({
-        FromEmailAddress: formatFrom(m.from.address, m.from.name),
-        Destination: { ToAddresses: [m.to] },
-        ...(m.replyTo ? { ReplyToAddresses: [m.replyTo] } : {}),
-        ConfigurationSetName: this.configurationSetName,
-        Content: {
-          Simple: {
-            Subject: { Data: m.subject, Charset: "UTF-8" },
-            Body: { Html: { Data: m.html, Charset: "UTF-8" }, Text: { Data: m.text, Charset: "UTF-8" } },
-            Headers: Object.entries(m.headers).map(([Name, Value]) => ({ Name, Value })),
-          },
-        },
-        EmailTags: Object.entries(m.tags ?? {}).map(([Name, Value]) => ({ Name, Value: tagValue(Value) })),
-      }),
-    );
+    const r = await this.client.send(new SendEmailCommand(sesSendEmailInput(m, this.configurationSetName)));
     if (!r.MessageId) throw new Error("SES returned no MessageId");
     return { providerMessageId: r.MessageId };
   }

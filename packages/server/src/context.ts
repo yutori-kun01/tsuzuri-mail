@@ -42,6 +42,18 @@ export interface IdentityStatus {
 export interface FileStorage {
   /** 特典ファイルの一時ダウンロード URL を発行する */
   downloadUrl(key: string): Promise<string>;
+  /**
+   * /files/<token> で配るファイルを開く（ディスク以外の置き場。Cloudflare の R2 など）。
+   * 期限切れ・署名が違う・ファイルが無いときは undefined。
+   */
+  openByToken?(token: string): Promise<StoredFile | undefined>;
+}
+
+export interface StoredFile {
+  /** ダウンロード時のファイル名 */
+  name: string;
+  size: number;
+  body: ReadableStream;
 }
 
 /** 管理者のログイン情報（どちらも無ければ管理画面は使えない） */
