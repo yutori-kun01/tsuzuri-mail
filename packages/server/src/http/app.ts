@@ -13,6 +13,7 @@ import { basename, extname } from "node:path";
 import { Readable } from "node:stream";
 import { LocalFileStorage } from "../providers/local.js";
 import { DEFAULT_RULES, rateLimit } from "./ratelimit.js";
+import { withAdminPath } from "./admin-path.js";
 import { embedSnippet, formPage, messagePage, page, readBeaconScript } from "./pages.js";
 
 /** 1x1 の透明 GIF */
@@ -115,6 +116,10 @@ function requestOrigin(c: Context): string | undefined {
 }
 
 export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): Hono {
+  return withAdminPath(createInnerApp(getCtx, opts), getCtx);
+}
+
+function createInnerApp(getCtx: () => Promise<AppContext>, opts: AppOptions): Hono {
   const app = new Hono();
 
   app.use("*", async (c, next) => {

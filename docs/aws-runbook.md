@@ -13,7 +13,10 @@
 
 ## 日々の運用
 
-- 管理画面：`https://ml.yutorikun.site/admin`。パスワード＋認証アプリ、または登録済みのパスキーでログインする（VPS 版と同じ値を引き継いでいる）。
+- 管理画面：`https://ml.yutorikun.site<管理画面のパス>`。パスは推測されにくい文字列にしてあり、SSM の `/tsuzuri/admin-path`（例 `/k7-office`。英数字・`-`・`_` で 8〜64 文字）に置いている。`/admin` は「見つからない」を返す。パスワード＋認証アプリ、または登録済みのパスキーでログインする（VPS 版と同じ値を引き継いでいる）。
+- 管理画面のパスを確かめる：`aws ssm get-parameter --with-decryption --name /tsuzuri/admin-path --query Parameter.Value --output text`
+- 管理画面のパスを変える：同じ名前で `aws ssm put-parameter --overwrite --type SecureString --name /tsuzuri/admin-path --value "/<新しいパス>"` を実行し、再デプロイする。消すと `/admin` に戻る。
+- DB の構造の更新（マイグレーション）：Lambda は起動時にマイグレーションしない。新しい版を入れるときは、デプロイの前に手元で `pnpm tsuzuri migrate` を実行する。
 - パスワード・認証アプリを作り直す：`AWS_PROFILE=<プロファイル> pnpm tsuzuri admin:setup --ssm`。Lambda が入れ替わるまで数分〜数十分かかる（すぐ反映したいときは再デプロイ）。
 - コンテンツ・設定の反映（`pnpm tsuzuri sync` など）は、手元の `.env` の `DATABASE_URL` で Supabase に直接つないで行う。
 - ログ：CloudWatch Logs の `Tsuzuri-ApiLogs…`・`Tsuzuri-SchedulerLogs…` など（1 か月で削除）。

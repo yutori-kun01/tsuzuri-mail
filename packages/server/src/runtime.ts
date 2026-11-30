@@ -15,7 +15,7 @@ let cached: Promise<AppContext> | undefined;
 
 async function readSecrets(
   prefix: string,
-): Promise<{ databaseUrl: string; secret: string; ca?: string; admin?: { passwordHash: string; totpSecret: string } }> {
+): Promise<{ databaseUrl: string; secret: string; ca?: string; admin?: { passwordHash: string; totpSecret: string }; adminPath?: string }> {
   const ssm = new SSMClient({});
   // database-ca は任意（Supabase など独自の CA を使う DB のときだけ置く）。admin-* が無ければ管理画面は使えない
   const names = [
@@ -24,6 +24,7 @@ async function readSecrets(
     `${prefix}database-ca`,
     `${prefix}admin-password-hash`,
     `${prefix}admin-totp-secret`,
+    `${prefix}admin-path`,
   ];
   const r = await ssm.send(new GetParametersCommand({ Names: names, WithDecryption: true }));
   const get = (n: string) => {
@@ -35,11 +36,13 @@ async function readSecrets(
   const ca = opt(names[2]!);
   const passwordHash = opt(names[3]!);
   const totpSecret = opt(names[4]!);
+  const adminPath = opt(names[5]!);
   return {
     databaseUrl: get(names[0]!),
     secret: get(names[1]!),
     ...(ca ? { ca } : {}),
     ...(passwordHash && totpSecret ? { admin: { passwordHash, totpSecret } } : {}),
+    ...(adminPath ? { adminPath } : {}),
   };
 }
 
@@ -56,7 +59,7 @@ class S3Storage implements FileStorage {
 export function lambdaContext(): Promise<AppContext> {
   cached ??= (async () => {
     const env = process.env;
-    const { databaseUrl, secret, ca, admin } = await readSecrets(env.PARAM_PREFIX ?? "/tsuzuri/");
+    const { databaseUrl, secret, ca, admin, adminPath } = await readSecrets(env.PARAM_PREFIX ?? "/tsuzuri/");
     // 指紋を設定しているのに CA が無い場合は、検証なしで接続を試みず、原因が分かる形で止める
     if (env.DATABASE_CA_SHA256 && !ca) throw new Error("SSM parameter database-ca is missing");
     const db = pgDb(databaseUrl, {
@@ -72,6 +75,7 @@ export function lambdaContext(): Promise<AppContext> {
       secret,
       settings,
       ...(admin ? { admin } : {}),
+      ...(adminPath ? { adminPath } : {}),
       ...(env.FILES_BUCKET ? { storage: new S3Storage(new S3Client({}), env.FILES_BUCKET) } : {}),
       now: () => new Date(),
     };

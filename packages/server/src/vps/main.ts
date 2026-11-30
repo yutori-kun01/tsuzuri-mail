@@ -77,6 +77,7 @@ async function buildContext(): Promise<AppContext> {
     settings: await loadSettings(db, settingsFromEnv(env)),
     ...(env.FILES_DIR ? { storage: new LocalFileStorage(env.FILES_DIR, publicBaseUrl, secret) } : {}),
     ...(passwordHash && totpSecret ? { admin: { passwordHash, totpSecret } } : {}),
+    ...(env.ADMIN_PATH ? { adminPath: env.ADMIN_PATH } : {}),
     now: () => new Date(),
   };
 }

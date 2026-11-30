@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as cdk from "aws-cdk-lib";
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
@@ -47,6 +49,18 @@ export interface TsuzuriConfig {
 }
 
 const ENTRY = fileURLToPath(new URL("../../packages/server/src/handlers/lambda.ts", import.meta.url));
+// 管理画面（packages/server/src/admin/icons.ts）は実行時に lucide-static/icon-nodes.json と htmx.org/dist/htmx.min.js を読む。
+// esbuild はこれらを取り込めないので、パッケージ全体（lucide-static は約 70MB）ではなく、必要なファイルだけを Lambda に入れる
+const serverRequire = createRequire(fileURLToPath(new URL("../../packages/server/package.json", import.meta.url)));
+const RUNTIME_FILES: [pkg: string, files: string[]][] = [
+  ["lucide-static", ["package.json", "icon-nodes.json"]],
+  ["htmx.org", ["package.json", "dist/htmx.min.js"]],
+];
+const copyRuntimeFiles = (output: string): string[] =>
+  RUNTIME_FILES.flatMap(([pkg, files]) => {
+    const src = dirname(serverRequire.resolve(`${pkg}/package.json`));
+    return files.map((f) => `mkdir -p "${dirname(`${output}/node_modules/${pkg}/${f}`)}" && cp "${src}/${f}" "${output}/node_modules/${pkg}/${f}"`);
+  });
 
 export class TsuzuriStack extends cdk.Stack {
   constructor(scope: Construct, id: string, cfg: TsuzuriConfig, props?: cdk.StackProps) {
@@ -145,6 +159,11 @@ export class TsuzuriStack extends cdk.Stack {
           // pg の任意依存（ネイティブ版）は使わない
           externalModules: ["pg-native", "@aws-sdk/*"],
           banner: "import { createRequire as __tsuzuriCreateRequire } from 'module'; const require = __tsuzuriCreateRequire(import.meta.url);",
+          commandHooks: {
+            beforeBundling: () => [],
+            beforeInstall: () => [],
+            afterBundling: (_input: string, output: string) => copyRuntimeFiles(output),
+          },
         },
         ...opts,
       });

@@ -62,6 +62,8 @@ export interface AppContext {
   settings: AppSettings;
   storage?: FileStorage;
   admin?: AdminCredentials;
+  /** 管理画面の URL（例 /k7-office）。無ければ /admin。http/admin-path.ts 参照 */
+  adminPath?: string;
   now: () => Date;
   /** SES の ID の状態を読む（AWS の認証情報があるときだけ。読み取り専用） */
   identityStatus?: (domain: string) => Promise<IdentityStatus>;

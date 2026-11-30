@@ -2,6 +2,8 @@
 
 `https://mail.example.com/admin`（ローカルでは `http://localhost:8787/admin`）。使うのはオーナー 1 人。
 
+管理画面の URL は `/admin` 以外に変えられる（Lambda は SSM の `admin-path`、VPS は環境変数 `ADMIN_PATH`。英数字・`-`・`_` で 8〜64 文字）。変えると `/admin` は「見つからない」を返す。
+
 ## できること
 
 | 画面 | できること |
