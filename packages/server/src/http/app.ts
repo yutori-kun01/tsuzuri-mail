@@ -1,7 +1,7 @@
 import { createToken, escapeHtml, normalizeFields, renderEmail, suggestEmailFix, validateSubmission, verifyToken } from "@tsuzuri/core";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { senderInfoUrl, url, type AppContext } from "../context.js";
+import { senderInfoUrl, url, type AppContext, type StoredFile } from "../context.js";
 import { confirm, FORM_OPEN_SQL, subscribe, unsubscribe } from "../services/subscription.js";
 import { recordClick, recordDownload, recordOpen, recordRead } from "../services/tracking.js";
 import { listCustomVariables } from "../services/variables.js";
@@ -114,6 +114,17 @@ function requestOrigin(c: Context): string | undefined {
   }
 }
 
+/** 署名付きトークンから配るファイルを開く */
+async function openStoredFile(ctx: AppContext, token: string): Promise<StoredFile | undefined> {
+  if (ctx.storage instanceof LocalFileStorage) {
+    const path = ctx.storage.resolveToken(token);
+    const info = path ? await stat(path).catch(() => undefined) : undefined;
+    if (!path || !info?.isFile()) return undefined;
+    return { name: basename(path), size: info.size, body: Readable.toWeb(createReadStream(path)) as ReadableStream };
+  }
+  return ctx.storage?.openByToken?.(token);
+}
+
 export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): Hono {
   const app = new Hono();
 
@@ -135,19 +146,16 @@ export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): 
 
   app.get("/health", (c) => c.text("ok"));
 
-  // VPS のディスクに置いた特典ファイル（署名付き・期限付きのリンクでだけ配る）
+  // 特典ファイル（署名付き・期限付きのリンクでだけ配る）。VPS はディスク、Cloudflare は R2 から
   app.get("/files/:token", async (c) => {
     const ctx = await getCtx();
-    if (!(ctx.storage instanceof LocalFileStorage)) return c.text("not found", 404);
-    const path = ctx.storage.resolveToken(c.req.param("token"));
-    const info = path ? await stat(path).catch(() => undefined) : undefined;
-    if (!path || !info?.isFile()) return c.html(messagePage("ダウンロードできません", "リンクの期限が切れたか、ファイルが見つかりません。メールのリンクからもう一度お試しください。"), 404);
-    const name = basename(path);
-    return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, {
+    const file = await openStoredFile(ctx, c.req.param("token"));
+    if (!file) return c.html(messagePage("ダウンロードできません", "リンクの期限が切れたか、ファイルが見つかりません。メールのリンクからもう一度お試しください。"), 404);
+    return new Response(file.body, {
       headers: {
-        "Content-Type": CONTENT_TYPES[extname(name).toLowerCase()] ?? "application/octet-stream",
-        "Content-Length": String(info.size),
-        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+        "Content-Type": CONTENT_TYPES[extname(file.name).toLowerCase()] ?? "application/octet-stream",
+        "Content-Length": String(file.size),
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

@@ -73,7 +73,16 @@ export function pgDb(connectionString: string, opts: PgOptions = {}): Db & { end
 }
 
 // fileURLToPath を使う（Windows のドライブ名や日本語などを含むパスを正しく扱うため）
-export const MIGRATIONS_DIR = fileURLToPath(new URL("../../db/migrations/", import.meta.url));
+// Cloudflare Workers では import.meta.url が file: でないので空にする（Workers ではマイグレーションを流さない）
+export const MIGRATIONS_DIR = migrationsDir();
+
+function migrationsDir(): string {
+  try {
+    return fileURLToPath(new URL("../../db/migrations/", import.meta.url));
+  } catch {
+    return "";
+  }
+}
 
 /** 未適用のマイグレーションを名前順に適用する。 */
 export async function migrate(db: Db, dir = MIGRATIONS_DIR, exec?: (sql: string) => Promise<void>): Promise<string[]> {

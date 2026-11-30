@@ -6,12 +6,19 @@ import { createRequire } from "node:module";
  */
 type IconNode = [string, Record<string, string | number>][];
 
-const require = createRequire(import.meta.url);
 let nodes: Record<string, IconNode> | undefined;
 
+/** require は使うときに作る（Cloudflare Workers では import.meta.url が無く、読み込み時に作ると落ちるため） */
+const req = () => createRequire(import.meta.url);
+
 function load(): Record<string, IconNode> {
-  nodes ??= require("lucide-static/icon-nodes.json") as Record<string, IconNode>;
+  nodes ??= req()("lucide-static/icon-nodes.json") as Record<string, IconNode>;
   return nodes;
+}
+
+/** アイコンの定義を外から渡す（Cloudflare Workers ではファイルを読めないので、バンドルした JSON を渡す） */
+export function useIconNodes(data: Record<string, IconNode>): void {
+  nodes = data;
 }
 
 const esc = (v: string | number) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
@@ -101,5 +108,5 @@ export function missingIcons(names: readonly string[]): string[] {
 
 /** htmx の本体（自分のサーバーから配る） */
 export function htmxScriptPath(): string {
-  return require.resolve("htmx.org/dist/htmx.min.js");
+  return req().resolve("htmx.org/dist/htmx.min.js");
 }
