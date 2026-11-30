@@ -54,6 +54,6 @@ export function rateLimit(rules: RateRule[], now: () => number = Date.now): Midd
 /** 公開ページと管理画面の既定のルール */
 export const DEFAULT_RULES: RateRule[] = [
   { name: "signup", match: (c) => c.req.method === "POST" && c.req.path.startsWith("/f/"), limit: 10, windowMs: 60_000 },
-  { name: "login", match: (c) => c.req.method === "POST" && c.req.path === "/admin/login", limit: 10, windowMs: 60_000 },
+  { name: "login", match: (c) => c.req.method === "POST" && (c.req.path === "/admin/login" || c.req.path === "/admin/setup-link"), limit: 10, windowMs: 60_000 },
   { name: "all", match: () => true, limit: 600, windowMs: 60_000 },
 ];

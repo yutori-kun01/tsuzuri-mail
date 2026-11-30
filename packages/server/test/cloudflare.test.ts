@@ -4,7 +4,7 @@ import { awsClient, SesHttpProvider, sesHttpIdentityStatus, SqsHttp } from "../s
 import type { Env, R2Bucket, R2ObjectBody, RateLimiter } from "../src/cloudflare/bindings.js";
 import { cloudflareRateLimit } from "../src/cloudflare/ratelimit.js";
 import { pruneR2Backups, r2BackupWriter, R2FileStorage } from "../src/cloudflare/storage.js";
-import { everyMinute, sendInterval } from "../src/cloudflare/jobs.js";
+import { adminCredentials, continueScores, everyMinute, nightly, planLimits, sendInterval } from "../src/cloudflare/jobs.js";
 import { importContacts } from "../src/services/import.js";
 import { createEnv, type TestEnv } from "./helpers.js";
 
@@ -219,6 +219,79 @@ describe("everyMinute", () => {
     expect(env.provider.sent).toHaveLength(2);
     // もう送るものが無ければ何もしない
     expect((await everyMinute(ctx, cfEnv)).sent).toBe(0);
+  });
+
+  it("MAX_SENDS_PER_RUN を超えた分は次の回に送る", async () => {
+    const { ctx } = env;
+    await importContacts(ctx.db, "email\na@example.com\nb@example.com\nc@example.com\n", { label: "x", evidence: "e" });
+    const contacts = await ctx.db.query<{ id: string; ch: string }>(
+      "SELECT c.id, ch.id AS ch FROM contacts c JOIN channels ch ON ch.contact_id = c.id ORDER BY c.id",
+    );
+    await ctx.db.query(
+      "INSERT INTO broadcasts (id, subject, body_markdown, status) VALUES ('00000000-0000-0000-0000-0000000000b1', 's', 'b', 'sent')",
+    );
+    for (const [i, c] of contacts.entries()) {
+      await ctx.db.query(
+        `INSERT INTO messages (idempotency_key, contact_id, channel_id, broadcast_id, provider, kind)
+         VALUES ($1, $2, $3, '00000000-0000-0000-0000-0000000000b1', 'memory', 'broadcast')`,
+        [`bc:${i}`, c.id, c.ch],
+      );
+    }
+    const cfEnv = { MAX_SEND_RATE: "100", SEND_BUDGET_SECONDS: "10", MAX_SENDS_PER_RUN: "2" } as unknown as Env;
+    expect((await everyMinute(ctx, cfEnv)).sent).toBe(2);
+    expect((await everyMinute(ctx, cfEnv)).sent).toBe(1);
+    expect(env.provider.sent).toHaveLength(3);
+  });
+
+  it("SCORE_BATCH_PER_RUN があると、毎晩は始めるだけで、毎分少しずつスコアを計算する", async () => {
+    const { ctx } = env;
+    await importContacts(ctx.db, "email\na@example.com\nb@example.com\nc@example.com\n", { label: "x", evidence: "e" });
+    const cfEnv = { SCORE_BATCH_PER_RUN: "2" } as unknown as Env;
+    // 始める前は何もしない
+    expect(await continueScores(ctx, 2)).toBe(0);
+    await nightly(ctx, cfEnv);
+    const scored = async () =>
+      (await ctx.db.query<{ n: number }>("SELECT count(DISTINCT contact_id)::int AS n FROM score_history"))[0]!.n;
+    expect(await scored()).toBe(0);
+    expect((await everyMinute(ctx, { ...cfEnv, SEND_BUDGET_SECONDS: "5" } as Env)).scored).toBe(2);
+    expect(await scored()).toBe(2);
+    expect(await continueScores(ctx, 2)).toBe(1);
+    expect(await scored()).toBe(3);
+    // 終わったら続きは無い
+    expect(await ctx.db.query("SELECT * FROM job_cursors")).toEqual([]);
+    expect(await continueScores(ctx, 2)).toBe(0);
+  });
+
+  it("WORKERS_PLAN で、少しずつ処理するか（無料）、まとめて処理するか（有料）を切り替える", () => {
+    const env = (vars: Record<string, string>) => vars as unknown as Env;
+    expect(planLimits(env({}))).toEqual({ plan: "free", sendsPerRun: 25, sesEventsPerRun: 9, scoreBatch: 20, passwordLogin: false, nightlyBackup: false });
+    expect(planLimits(env({ WORKERS_PLAN: "paid" }))).toEqual({
+      plan: "paid",
+      sendsPerRun: Infinity,
+      sesEventsPerRun: Infinity,
+      scoreBatch: undefined,
+      passwordLogin: true,
+      nightlyBackup: true,
+    });
+    // 個別の設定はプランの既定より優先する
+    expect(planLimits(env({ MAX_SENDS_PER_RUN: "10", SCORE_BATCH_PER_RUN: "5" }))).toMatchObject({ sendsPerRun: 10, scoreBatch: 5 });
+    expect(planLimits(env({ WORKERS_PLAN: "paid", MAX_SENDS_PER_RUN: "100" })).sendsPerRun).toBe(100);
+  });
+
+  it("パスワードでのログインは有料プランだけ。それ以外はパスキーだけ", () => {
+    const pw = { ADMIN_PASSWORD_HASH: "h", ADMIN_TOTP_SECRET: "t" };
+    expect(adminCredentials({ ...pw, WORKERS_PLAN: "paid" } as unknown as Env)).toEqual({ admin: { passwordHash: "h", totpSecret: "t" } });
+    expect(adminCredentials(pw as unknown as Env)).toEqual({ admin: {} });
+    expect(adminCredentials({ WORKERS_PLAN: "paid" } as unknown as Env)).toEqual({ admin: {} });
+  });
+
+  it("有料プランでは、毎晩にスコアを全員分まとめて計算する", async () => {
+    const { ctx } = env;
+    await importContacts(ctx.db, "email\na@example.com\nb@example.com\nc@example.com\n", { label: "x", evidence: "e" });
+    await nightly(ctx, { WORKERS_PLAN: "paid" } as unknown as Env);
+    const [r] = await ctx.db.query<{ n: number }>("SELECT count(DISTINCT contact_id)::int AS n FROM score_history");
+    expect(r!.n).toBe(3);
+    expect(await ctx.db.query("SELECT * FROM job_cursors")).toEqual([]);
   });
 
   it("送信レートから間隔を決める", () => {

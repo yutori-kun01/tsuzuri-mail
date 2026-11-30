@@ -2,6 +2,7 @@ import { base32Decode, generateTotpSecret, hashPassword, totp } from "@tsuzuri/c
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { authenticator } from "../../core/src/security/webauthn-testkit.js";
 import { createApp } from "../src/http/app.js";
+import { createSetupLink } from "../src/services/setup-links.js";
 import { createEnv, type TestEnv } from "./helpers.js";
 
 const PASSWORD = "correct horse battery staple";
@@ -102,5 +103,59 @@ describe("admin passkeys", () => {
     const html = await (await app.request(`${BASE}/admin/login`)).text();
     expect(html).toContain("パスキーでログイン");
     expect(html).toContain("QR コードを読み取ってログイン");
+  });
+});
+
+describe("passkey-only admin (no password)", () => {
+  beforeEach(() => {
+    env.ctx.admin = {};
+  });
+
+  const form = (path: string, fields: Record<string, string>, site = "same-origin") =>
+    app.request(`${BASE}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": site },
+      body: new URLSearchParams(fields).toString(),
+    });
+
+  it("hides the password form and refuses password logins", async () => {
+    const html = await (await app.request(`${BASE}/admin/login`)).text();
+    expect(html).toContain("パスキーでログイン");
+    expect(html).not.toContain('name="password"');
+    expect(html).toContain("admin:passkey-link");
+    const res = await form("/admin/login", { password: PASSWORD, code: "000000" });
+    expect(res.status).toBe(401);
+    expect(await res.text()).toContain("パスキーでだけログインできます");
+  });
+
+  it("logs in once with a setup link, registers a passkey, then logs in with it", async () => {
+    const token = await createSetupLink(env.ctx.db, env.ctx.now());
+    // 開いただけでは使い切らない
+    const page = await app.request(`${BASE}/admin/setup-link?t=${token}`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('action="/admin/setup-link"');
+
+    const res = await form("/admin/setup-link", { t: token });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toMatch(/^\/admin\/passkeys\?ok=/);
+    const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0]!;
+    expect(cookie).toMatch(/^tz_admin=/);
+
+    const a = authenticator("ec");
+    expect((await register(cookie, a)).status).toBe(200);
+    expect((await loginWith(a)).status).toBe(200);
+
+    // 同じリンクは 2 回使えない
+    expect((await form("/admin/setup-link", { t: token })).status).toBe(401);
+  });
+
+  it("rejects expired, unknown and cross-site setup links", async () => {
+    const token = await createSetupLink(env.ctx.db, env.ctx.now());
+    expect((await form("/admin/setup-link", { t: token }, "cross-site")).status).toBe(403);
+    expect((await form("/admin/setup-link", { t: "x".repeat(43) })).status).toBe(401);
+    env.setNow(new Date(env.ctx.now().getTime() + 31 * 60_000));
+    expect((await form("/admin/setup-link", { t: token })).status).toBe(401);
+    const [f] = await env.ctx.db.query<{ n: number }>("SELECT count(*)::int AS n FROM admin_login_failures");
+    expect(f!.n).toBe(2);
   });
 });

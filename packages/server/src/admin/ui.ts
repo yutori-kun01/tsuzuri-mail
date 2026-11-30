@@ -695,7 +695,10 @@ export function tabs(items: { href: string; label: string; count?: number; curre
 }
 
 /** hasPasskeys が false（まだ登録が無い）なら、パスワードの欄を最初から開いておく */
-export function loginPage(error?: string, hasPasskeys = false): string {
+/**
+ * ログイン画面。passwordLogin が false（パスキーだけの設定）のときは、パスワードの欄を出さない。
+ */
+export function loginPage(error?: string, hasPasskeys = false, passwordLogin = true): string {
   return `${head("ログイン")}
 <body><div class="login"><div class="card"><div class="login-brand">${logoMark(48, "tz-l")}<div><div class="wordmark">${h(BRAND.name)}</div><p class="tagline">${h(BRAND.tagline)}</p></div></div>
 <p class="promise">${h(BRAND.promise)}</p>
@@ -705,22 +708,37 @@ ${error ? `<div class="flash error" role="alert">${icon("circle-x", 16)}${h(erro
 <button type="button" class="sub" data-pk-login="hybrid" style="width:100%">${icon("qr-code", 18)}スマホで QR コードを読み取ってログイン</button>
 <p class="flash error" id="pk-status" role="alert"></p>
 </div>
-<details class="pw-login"${error || !hasPasskeys ? " open" : ""}><summary>パスワードと認証アプリでログイン</summary>
+${
+  passwordLogin
+    ? `<details class="pw-login"${error || !hasPasskeys ? " open" : ""}><summary>パスワードと認証アプリでログイン</summary>
 <form method="post" action="/admin/login">
 <label for="password">パスワード</label><input id="password" name="password" type="password" autocomplete="current-password" required>
 <label for="code">認証アプリの 6 桁のコード</label><input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" required>
-<div class="actions"><button type="submit" style="width:100%">ログイン</button></div></form></details></div></div>
+<div class="actions"><button type="submit" style="width:100%">ログイン</button></div></form></details>`
+    : hasPasskeys
+      ? ""
+      : `<p class="muted pw-login">まだパスキーがありません。手元で <code>pnpm tsuzuri admin:passkey-link</code> を実行し、出てきたリンクを開いて登録してください。</p>`
+}</div></div>
 <style>.pk-login{display:grid;gap:var(--space-2);margin-top:var(--space-4)}.pk-login button{min-height:44px;height:auto;gap:var(--space-2);white-space:normal;text-align:center}@media (max-width:480px){.login .card{padding:var(--space-6) var(--space-4)}}#pk-status:empty{display:none}#pk-status{margin:0}
 .pw-login{margin-top:var(--space-4);border-top:1px solid var(--line);padding-top:var(--space-2)}.pw-login>summary{font-size:13px;color:var(--ink-muted)}</style>
 <script>(function(){${WEBAUTHN_CLIENT}
 var st=document.getElementById('pk-status');
 document.querySelectorAll('[data-pk-login]').forEach(function(b){b.addEventListener('click',function(){
-st.textContent='';if(!window.PublicKeyCredential){st.textContent='このブラウザはパスキーに対応していません。パスワードでログインしてください。';return}
+st.textContent='';if(!window.PublicKeyCredential){st.textContent='このブラウザはパスキーに対応していません。'+(document.querySelector('.pw-login form')?'パスワードでログインしてください。':'対応しているブラウザで開いてください。');return}
 var hybrid=b.dataset.pkLogin==='hybrid';b.disabled=true;
 tzPost('/admin/passkey/login/options').then(function(o){var pk={challenge:tzBuf(o.challenge),rpId:o.rpId,timeout:o.timeout,userVerification:o.userVerification,allowCredentials:[]};if(hybrid)pk.hints=['hybrid'];return navigator.credentials.get({publicKey:pk})})
 .then(function(cr){var r=cr.response;return tzPost('/admin/passkey/login',{id:cr.id,rawId:tzB64(cr.rawId),type:cr.type,response:{clientDataJSON:tzB64(r.clientDataJSON),authenticatorData:tzB64(r.authenticatorData),signature:tzB64(r.signature),userHandle:r.userHandle?tzB64(r.userHandle):null}})})
 .then(function(j){location.href=j.redirect||'/admin'}).catch(function(e){st.textContent=tzErr(e)}).finally(function(){b.disabled=false})})});
 })();</script></body></html>`;
+}
+
+/** 使い捨てリンクを開いたときの確認画面（ボタンを押したときにだけリンクを使う） */
+export function setupLinkPage(token: string): string {
+  return `${head("ログイン")}
+<body><div class="login"><div class="card"><div class="login-brand">${logoMark(48, "tz-l")}<div><div class="wordmark">${h(BRAND.name)}</div><p class="tagline">${h(BRAND.tagline)}</p></div></div>
+<p class="promise">パスキーを登録するための、使い捨てのリンクです。ログインしたら、すぐにパスキーを登録してください。</p>
+<form method="post" action="/admin/setup-link"><input type="hidden" name="t" value="${h(token)}">
+<div class="actions"><button type="submit" style="width:100%">${icon("key-round", 18)}ログインしてパスキーを登録する</button></div></form></div></div></body></html>`;
 }
 
 const STATUS_LABEL: Record<string, [string, string]> = {
