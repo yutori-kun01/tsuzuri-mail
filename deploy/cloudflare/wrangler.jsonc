@@ -38,7 +38,7 @@
   ],
 
   "vars": {
-    "PUBLIC_BASE_URL": "https://mail.example.com",
+    "PUBLIC_BASE_URL": "https://tsuzuri-mail.tsuzuri-mail.workers.dev",
     "AWS_REGION": "ap-northeast-1",
     "SES_CONFIGURATION_SET": "tsuzuri",
     // infra（VPS 用のスタック）の出力 SesEventsQueueUrl
