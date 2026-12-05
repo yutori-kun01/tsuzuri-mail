@@ -77,7 +77,7 @@ const HELP = `使い方: pnpm tsuzuri <command>
   var:list                         独自の置き換え文字の一覧
   preview <sequence> <position>    ステップをサンプル値で HTML にして preview.html に書き出す
   form:embed <slug> [--no-name]    他のページに貼るフォームタグを出力する
-  admin:setup --local [--env-file <path>] | --ssm
+  admin:setup --local [--env-file <path>] | --ssm [--param-prefix /tsuzuri-staging/]
                                    管理画面のパスワードと認証アプリを設定する（.env など、または AWS の SSM に保存）
   score                            読者スコアを再計算
   doctor [--http]                  本番前の自己点検（法定表示、フォーム、SES の状態など）。--http で公開ページも確認
@@ -98,6 +98,7 @@ async function main(): Promise<void> {
       local: { type: "boolean" },
       ssm: { type: "boolean" },
       "env-file": { type: "string" },
+      "param-prefix": { type: "string" },
       http: { type: "boolean" },
     },
   });
@@ -105,7 +106,10 @@ async function main(): Promise<void> {
   if (cmd === "admin:setup") {
     if (!values.local === !values.ssm) throw new Error("admin:setup --local（手元の .env）か --ssm（AWS）のどちらかを指定してください");
     const { adminSetup } = await import("./admin/setup.js");
-    return adminSetup(values.ssm ? "ssm" : "local", "/tsuzuri/", values["env-file"] ?? ".env");
+    // テスト環境（docs/staging.md）は --param-prefix /tsuzuri-staging/ で本番と別の置き場所に書く
+    const prefix = values["param-prefix"] ?? "/tsuzuri/";
+    if (!/^\/[a-z0-9-]+\/$/.test(prefix)) throw new Error("--param-prefix は /tsuzuri-staging/ のように / で始めて / で終えてください");
+    return adminSetup(values.ssm ? "ssm" : "local", prefix, values["env-file"] ?? ".env");
   }
 
   const { db, exec, close } = await openDb();

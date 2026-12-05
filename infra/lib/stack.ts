@@ -37,6 +37,11 @@ export interface TsuzuriConfig {
   paramPrefix: string;
   /** DB の CA 証明書の SHA-256 指紋（公開情報）。SSM の database-ca がこの CA であることを起動時に確かめる */
   databaseCaSha256: string;
+  /**
+   * 空なら本番。"staging" などを入れると、同じ AWS アカウントに別のスタックとして作る
+   * （設定セット名・SSM の置き場所を分け、SES の ID は作らずに本番の ID を使う）
+   */
+  stage: string;
   /** 以下はリポジトリに書かず、デプロイ時の環境変数で渡す */
   fromName: string;
   replyTo: string;
@@ -55,12 +60,13 @@ export class TsuzuriStack extends cdk.Stack {
 
     // ---- SES：送信ドメイン、設定セット、配信イベント ----
     const configSet = new ses.ConfigurationSet(this, "ConfigSet", {
-      configurationSetName: "tsuzuri",
+      configurationSetName: cfg.stage ? `tsuzuri-${cfg.stage}` : "tsuzuri",
       reputationMetrics: true,
       sendingEnabled: true,
       suppressionReasons: ses.SuppressionReasons.BOUNCES_AND_COMPLAINTS,
     });
-    const identity = cfg.manageIdentity
+    // テスト環境は送信ドメインの ID を作らない（本番のスタックが持つ ID を使う）
+    const identity = cfg.manageIdentity && !cfg.stage
       ? new ses.EmailIdentity(this, "Identity", {
           identity: ses.Identity.domain(sendingDomain),
           mailFromDomain,

@@ -25,27 +25,38 @@ const stackProps = {
 };
 
 // tsuzuri:hosting = "vps"（Xserver VPS などで動かす。AWS は SES まわりだけ）| "lambda"（AWS Lambda で動かす）
+// tsuzuri:stage = ""（本番）| "staging" など（テスト環境。Lambda 版のみ）
+//   npx cdk deploy -c tsuzuri:hosting=lambda -c tsuzuri:stage=staging TsuzuriStaging
+// テスト環境は SSM の置き場所（既定 /tsuzuri-staging/）と公開ホスト（tsuzuri:stagingPublicHost、空なら API Gateway の URL）を本番と分ける
+const stage = ctx("stage");
+if (!/^[a-z0-9-]{0,20}$/.test(stage)) throw new Error("tsuzuri:stage は英小文字・数字・ハイフンの 20 文字以内にしてください");
+const paramPrefix = stage ? ctx("stagingParamPrefix") || `/tsuzuri-${stage}/` : ctx("paramPrefix");
+if (stage && paramPrefix === ctx("paramPrefix")) throw new Error("テスト環境の SSM の置き場所（tsuzuri:stagingParamPrefix）を本番と同じにはできません");
+const stackSuffix = stage.replace(/(^|-)([a-z0-9])/g, (_m, _d, c: string) => c.toUpperCase());
+
 if (ctx("hosting") === "lambda") {
   new TsuzuriStack(
     app,
-    "Tsuzuri",
+    `Tsuzuri${stackSuffix}`,
     {
       domain: ctx("domain"),
       sendingSubdomain: ctx("sendingSubdomain"),
       manageIdentity: ctx("manageIdentity") === "true",
       maxSendRate: Number(ctx("maxSendRate") || 1),
-      publicHost: ctx("publicHost"),
+      publicHost: stage ? ctx("stagingPublicHost") : ctx("publicHost"),
       fromLocalPart: ctx("fromLocalPart"),
-      paramPrefix: ctx("paramPrefix"),
+      paramPrefix,
+      stage,
       databaseCaSha256: ctx("databaseCaSha256"),
       fromName: env.TSUZURI_FROM_NAME ?? "",
       replyTo: env.TSUZURI_REPLY_TO ?? "",
       privacyUrl: env.TSUZURI_PRIVACY_URL ?? "",
       alertEmail: env.TSUZURI_ALERT_EMAIL ?? "",
     },
-    { ...stackProps, description: "tsuzuri-mail: newsletter and step mail on SES (Lambda hosting)" },
+    { ...stackProps, description: `tsuzuri-mail: newsletter and step mail on SES (Lambda hosting${stage ? `, ${stage}` : ""})` },
   );
 } else {
+  if (stage) throw new Error("テスト環境（tsuzuri:stage）は Lambda 版（tsuzuri:hosting=lambda）でだけ作れます");
   new TsuzuriVpsStack(
     app,
     "TsuzuriVps",

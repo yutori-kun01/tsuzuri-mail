@@ -7,6 +7,8 @@
 - 本番の運用（Xserver VPS）：[docs/vps.md](docs/vps.md)
 - Cloudflare Workers ＋ Supabase で動かす場合：[docs/cloudflare.md](docs/cloudflare.md)
 - AWS Lambda で動かす場合の手順（予備）：[docs/aws-runbook.md](docs/aws-runbook.md)
+- テスト環境（AWS Lambda 版）：[docs/staging.md](docs/staging.md)
+- 会員サイト（greed-learning）連携：[docs/member-link.md](docs/member-link.md)
 - メール本文と置き換え文字の書き方：[docs/content.md](docs/content.md)
 - 管理画面：[docs/admin.md](docs/admin.md)
 - セキュリティ対策：[docs/security.md](docs/security.md)
