@@ -17,7 +17,7 @@ import type { Db } from "../db.js";
 
 export const TRANSFER_FORMAT = "tsuzuri-mail-transfer";
 export const TRANSFER_VERSION = 1;
-const SKIP_TABLES = new Set(["schema_migrations", "admin_login_failures", "admin_webauthn_challenges", "data_exports"]);
+const SKIP_TABLES = new Set(["schema_migrations", "admin_login_failures", "admin_webauthn_challenges", "data_exports", "member_link"]);
 /** 量が多くなりやすい履歴（書き出しで外せる） */
 export const HISTORY_TABLES = ["events", "messages", "score_history", "admin_audit", "automation_runs"] as const;
 const EXPORT_HOURS = 1;

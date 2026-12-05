@@ -13,6 +13,7 @@ import { handleSesEvent, type SesEvent } from "../services/ses-events.js";
 import { scheduleDueSteps } from "../services/sequences.js";
 import { staleQueuedMessages } from "../services/tracking.js";
 import { runAutomations } from "../services/automations.js";
+import { syncMembers } from "../services/member-link.js";
 
 /** 公開 HTTP（フォーム、確認、配信停止、計測、Web 版） */
 export const api = handle(
@@ -30,9 +31,11 @@ export const scheduler: Handler = async () => {
   const steps = await scheduleDueSteps(ctx);
   const broadcasts = await launchDueBroadcasts(ctx);
   const stale = await staleQueuedMessages(ctx);
+  // 会員サイト連携：タグが変わった読者を送る（失敗しても配信は止めない）
+  const members = await syncMembers(ctx).catch((e: unknown) => ({ sent: 0, error: e instanceof Error ? e.message : "error" }));
   const ids = [...new Set([...steps, ...broadcasts, ...stale])];
   await enqueue(ids);
-  return { steps: steps.length, broadcasts: broadcasts.length, requeued: stale.length };
+  return { steps: steps.length, broadcasts: broadcasts.length, requeued: stale.length, members: members.sent };
 };
 
 /** 送信キューの消費。再試行すべきものだけ失敗として返す */

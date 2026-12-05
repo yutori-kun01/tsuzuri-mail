@@ -35,6 +35,8 @@ export const BUILTINS: readonly BuiltinDef[] = [
   { key: "contact", aliases: ["問い合わせ先"], kind: "text", description: "問い合わせ先（法定表示）" },
   { key: "sender_info", aliases: ["送信者情報"], kind: "url", untracked: true, description: "送信者情報（住所・問い合わせ先）のページのURL。フッター用" },
   { key: "subscribed_date", aliases: ["登録日"], kind: "text", description: "読者の登録日" },
+  { key: "member_passcode", aliases: ["会員パスコード"], kind: "text", description: "会員サイトの登録・講座の開放に使う、読者ごとのパスコード（会員サイト連携が必要）" },
+  { key: "member_url", aliases: ["会員サイト"], kind: "url", untracked: true, description: "会員サイトでパスコードを入力するページのURL（会員サイト連携が必要）" },
 ];
 
 const builtinByName = new Map<string, BuiltinDef>();

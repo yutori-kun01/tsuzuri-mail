@@ -19,6 +19,7 @@ import { LocalFileStorage, localBackupWriter, pruneLocalBackups } from "../provi
 import { ConsoleProvider, SesProvider, sesIdentityStatus } from "../providers/ses.js";
 import { exportAll, pruneOldData } from "../services/backup.js";
 import { runAutomations } from "../services/automations.js";
+import { syncMembers } from "../services/member-link.js";
 import { launchDueBroadcasts } from "../services/broadcasts.js";
 import { dueQueuedMessages, stuckSendingCount } from "../services/queue.js";
 import { recomputeAllScores } from "../services/scoring.js";
@@ -89,6 +90,9 @@ async function schedulerLoop(ctx: AppContext, signal: AbortSignal, wake: () => v
       if (auto.ran > 0) log("automations", auto);
       const steps = await scheduleDueSteps(ctx);
       const broadcasts = await launchDueBroadcasts(ctx);
+      // 会員サイト連携：タグが変わった読者を送る（失敗しても配信は止めない）
+      const members = await syncMembers(ctx).catch(() => ({ sent: 0 }));
+      if (members.sent > 0) log("member-link", { sent: members.sent });
       if (steps.length + broadcasts.length > 0) {
         log("scheduled", { steps: steps.length, broadcasts: broadcasts.length });
         wake();

@@ -1,5 +1,6 @@
 import { createToken, escapeHtml, normalizeFields, renderEmail, suggestEmailFix, validateSubmission, verifyToken } from "@tsuzuri/core";
 import { Hono, type Context } from "hono";
+import { registerMemberLinkApi } from "./member-link.js";
 import { bodyLimit } from "hono/body-limit";
 import { senderInfoUrl, url, type AppContext, type StoredFile } from "../context.js";
 import { confirm, FORM_OPEN_SQL, subscribe, unsubscribe } from "../services/subscription.js";
@@ -143,6 +144,7 @@ export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): 
   app.route("/admin", createAdmin(getCtx, { enqueue: opts.enqueue }));
 
   if (opts.rateLimit) app.use("*", rateLimit(DEFAULT_RULES));
+  registerMemberLinkApi(app, getCtx);
 
   app.get("/health", (c) => c.text("ok"));
 
@@ -228,7 +230,7 @@ export function createApp(getCtx: () => Promise<AppContext>, opts: AppOptions): 
       const v = body[k];
       return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
     };
-    const done = () => (wantsJson ? c.json({ ok: true }) : c.redirect(form.sent_url ?? url(ctx, `/f/${form.slug}/sent`), 303));
+    const done = () => (wantsJson ? c.json({ ok: true, ...(form.sent_url ? { next: form.sent_url } : {}) }) : c.redirect(form.sent_url ?? url(ctx, `/f/${form.slug}/sent`), 303));
     // ボット対策：見えない欄に入力があれば、成功したふりをして何もしない
     if (one("website")) return done();
 

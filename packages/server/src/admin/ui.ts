@@ -30,6 +30,7 @@ const NAV: (string | [string, string, IconName])[] = [
   ["/admin/domains", "送信ドメイン", "globe"],
   ["/admin/passkeys", "パスキー", "key-round"],
   ["/admin/costs", "料金の目安", "calculator"],
+  ["/admin/member-link", "会員サイト連携", "external-link"],
   ["/admin/transfer", "データの引き継ぎ", "hard-drive-download"],
   ["/admin/settings", "設定", "settings"],
 ];

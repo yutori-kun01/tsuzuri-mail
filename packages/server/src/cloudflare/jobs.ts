@@ -7,6 +7,7 @@ import { pgDb } from "../db.js";
 import { ConsoleProvider } from "../providers/ses.js";
 import { exportAll, pruneOldData } from "../services/backup.js";
 import { runAutomations } from "../services/automations.js";
+import { syncMembers } from "../services/member-link.js";
 import { launchDueBroadcasts } from "../services/broadcasts.js";
 import { dueQueuedMessages, stuckSendingCount } from "../services/queue.js";
 import { recomputeAllScores } from "../services/scoring.js";
@@ -113,6 +114,8 @@ export async function everyMinute(ctx: AppContext, env: Env, started = Date.now(
   summary.automations = (await runAutomations(ctx)).ran;
   summary.steps = (await scheduleDueSteps(ctx)).length;
   summary.broadcasts = (await launchDueBroadcasts(ctx)).length;
+  // 会員サイト連携：タグが変わった読者を送る（失敗しても配信は止めない）
+  summary.members = (await syncMembers(ctx).catch(() => ({ sent: 0 }))).sent;
 
   // SES のバウンス・苦情（SNS → SQS）。配信停止を送信より先に反映するため、送る前に取り込む
   summary.sesEvents = await drainSesEvents(ctx, env, started + budgetMs / 3);

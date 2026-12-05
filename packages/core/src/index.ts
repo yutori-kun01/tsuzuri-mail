@@ -15,3 +15,4 @@ export * from "./mail/sender.js";
 export * from "./mail/typo.js";
 export * from "./analytics/steps.js";
 export * from "./groups/groups.js";
+export * from "./integration/member-link.js";

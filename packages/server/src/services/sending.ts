@@ -6,11 +6,14 @@ import {
   type SenderOverride,
   renderEmail,
   validateTemplate,
+  resolveBuiltin,
+  scan,
   type PlaceholderContext,
 } from "@tsuzuri/core";
 import { missingLegalFields, senderInfoUrl, url, type AppContext } from "../context.js";
 import { formatJstDate } from "../time.js";
 import { footerBody } from "./footers.js";
+import { activeLink, issueMemberPasscode } from "./member-link.js";
 import { confirmToken } from "./subscription.js";
 import { listCustomVariables } from "./variables.js";
 
@@ -210,6 +213,17 @@ export async function sendMessage(ctx: AppContext, messageId: string): Promise<S
   if (m.kind === "optin" && m.form_id) builtins.confirm = url(ctx, `/confirm/${confirmToken(ctx, m.contact_id, m.form_id)}`);
   if (content.formId) {
     builtins.download = url(ctx, `/d/${createToken("download", `${m.contact_id}/${content.formId}/${m.id}`, ctx.secret)}`);
+  }
+  // 会員サイト連携：本文か件名で使われているときだけパスコードを発行する
+  const usedNames = new Set([...scan(content.subject), ...scan(content.body, { html: content.format === "html" })].map((t) => resolveBuiltin(t.name)?.key));
+  if (usedNames.has("member_passcode") || usedNames.has("member_url")) {
+    const link = await activeLink(ctx);
+    if (!link) {
+      await finish(ctx, m.id, "failed", "member site is not linked");
+      return "failed";
+    }
+    builtins.member_url = `${link.siteUrl}/redeem`;
+    if (usedNames.has("member_passcode")) builtins.member_passcode = await issueMemberPasscode(ctx, m.contact_id);
   }
   const context: PlaceholderContext = { builtins, custom, attributes: who.attributes ?? {} };
 
