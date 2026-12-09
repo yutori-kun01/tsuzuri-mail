@@ -108,5 +108,43 @@ export async function migrate(db: Db, dir = MIGRATIONS_DIR, exec?: (sql: string)
     }
     done.push(f);
   }
+  await lockDownPublicApi(db);
   return done;
+}
+
+/**
+ * Supabase の Data API（PostgREST）から表を読めないようにする。
+ * このアプリは DB に直接つなぐ（表の持ち主として RLS の対象外）ので、Data API は使わない。
+ * - 自分が持ち主の表はすべて RLS を有効にする（ポリシーを作らないので、anon・authenticated からは 1 行も見えない）
+ * - anon・authenticated の権限を外し、今後作る表・シーケンス・関数にも付かないようにする
+ * Supabase 以外の PostgreSQL では anon などの役割が無いので、RLS の有効化だけになる（持ち主の動きは変わらない）。
+ * 新しい表にも効くよう、マイグレーションのたびに流す（何度流しても同じ結果）。
+ */
+export const LOCK_DOWN_PUBLIC_API_SQL = `DO $$
+DECLARE
+  t record;
+  r text;
+BEGIN
+  FOR t IN
+    SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
+      AND pg_has_role(current_user, c.relowner, 'USAGE')
+  LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t.relname);
+  END LOOP;
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', current_schema(), r);
+      EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM %I', current_schema(), r);
+      EXECUTE format('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA %I FROM %I', current_schema(), r);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I REVOKE ALL ON TABLES FROM %I', current_schema(), r);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I REVOKE ALL ON SEQUENCES FROM %I', current_schema(), r);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I REVOKE ALL ON FUNCTIONS FROM %I', current_schema(), r);
+    END IF;
+  END LOOP;
+END
+$$`;
+
+export async function lockDownPublicApi(db: Db): Promise<void> {
+  await db.query(LOCK_DOWN_PUBLIC_API_SQL);
 }

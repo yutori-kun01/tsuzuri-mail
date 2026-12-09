@@ -18,6 +18,7 @@
 | データの消失 | 毎晩、主要な表を暗号化した S3 に書き出し（90 日保存）。特典ファイルの置き場はバージョン管理付き・非公開 | backup.ts、infra/lib/stack.ts |
 | 不要なデータ | 行動履歴とスコア履歴は 400 日で自動削除 | backup.ts |
 | 監視 | 送信失敗の滞留、バウンス率・苦情率、関数のエラーをメールで通知 | infra/lib/stack.ts |
+| DB の公開 API（Supabase） | アプリは DB に直接つなぎ、Supabase の Data API は使わない。マイグレーションのたびに全表の RLS を有効にし（ポリシーなし）、anon・authenticated の権限を外す。今後作る表にも付かない | db.ts（lockDownPublicApi） |
 | 管理画面 | パスワード（scrypt）＋認証アプリ（TOTP）の二段階認証、5 回失敗で 15 分ロック、12 時間で失効する HttpOnly・Secure・SameSite=Strict の Cookie、同一サイト以外からの書き込み拒否、全操作の記録、他サイトへの埋め込み禁止 | packages/server/src/admin、docs/admin.md |
 
 ## 残っている課題

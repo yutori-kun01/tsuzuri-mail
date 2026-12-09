@@ -55,6 +55,8 @@ DATABASE_CA_FILE=./prod-ca-2021.crt
 pnpm tsuzuri sync
 ```
 
+5. このアプリは Supabase の Data API（REST）を使わない。`sync`（と `migrate`）は毎回、全表の RLS を有効にし、`anon`・`authenticated` の権限を外す。念のため、Supabase の「Project Settings → Data API」で Data API を切っておくとよい（切ってもアプリの動きは変わらない）。
+
 `sync` は、マイグレーションを流したあとに `content/` のシナリオ・フォーム・置き換え文字を DB に入れる。content を直したときも、同じコマンドで反映する（Worker のデプロイは要らない）。
 
 ### 2. AWS
